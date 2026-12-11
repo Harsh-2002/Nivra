@@ -103,7 +103,12 @@ test("recurrence skips nonexistent daylight-saving times without consuming the o
     ["2026-03-07", "2026-03-09", "2026-03-10"],
   );
 });
-test("calendar persistence enforces ownership and revisions and restores deleted overrides safely", async () => {
+test("calendar persistence enforces ownership and revisions and restores deleted overrides safely", async (t) => {
+  // Keep recurrence and bundle fixtures outside the activity window below.
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2026-10-08T12:00:00Z"),
+  });
   const directory = await mkdtemp(path.join(tmpdir(), "nivra-calendar-"));
   process.env.NIVRA_DATA_DIR = directory;
   const { sqlite } = await import("../src/lib/server/db");
