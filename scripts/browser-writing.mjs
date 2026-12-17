@@ -274,6 +274,39 @@ try {
       }
       checked += 3;
 
+      if (width >= 1024 && linkedTaskId) {
+        const toolbarText = `Toolbar selection ${stamp}`;
+        const toolbarNote = await api("notes", "POST", {
+          title: `Toolbar check ${stamp}`,
+          document: {
+            schemaVersion: 1,
+            blocks: [
+              {
+                id: `toolbar_${stamp}`,
+                type: "paragraph",
+                content: [{ type: "text", text: toolbarText, styles: {} }],
+              },
+            ],
+          },
+        });
+        noteIds.push(toolbarNote.id);
+        await page.goto(`${base}/notes?note=${toolbarNote.id}`);
+        await page.getByRole("textbox", { name: "Note title" }).waitFor();
+        await settle(page);
+        await page
+          .locator(".bn-editor")
+          .getByText(toolbarText, { exact: true })
+          .click({ clickCount: 3 });
+        await page.getByRole("button", { name: "Create linked task" }).click();
+        const toolbarTitle = page.getByRole("textbox", {
+          name: "Task title",
+        });
+        await toolbarTitle.waitFor();
+        assert.equal(await toolbarTitle.inputValue(), toolbarText);
+        await page.getByRole("button", { name: "Cancel", exact: true }).click();
+        checked += 1;
+      }
+
       await page.goto(`${base}/notes?note=${note.id}`);
       await page.getByRole("textbox", { name: "Note title" }).waitFor();
       await settle(page);
@@ -315,7 +348,13 @@ try {
           sourceText,
           "Creating a linked task requires a selected passage",
         );
-        await page.getByRole("button", { name: "Create linked task" }).click();
+        if (width >= 1024) {
+          await page
+            .getByRole("button", { name: "Create linked task" })
+            .click();
+        } else {
+          await openMenuAction(page, "Create linked task");
+        }
         const taskTitle = page.getByRole("textbox", { name: "Task title" });
         await taskTitle.waitFor();
         assert.equal(await taskTitle.inputValue(), sourceText);
@@ -364,7 +403,10 @@ try {
       }
 
       templateName = `Weekly reset ${stamp} ${width}`;
-      await page.locator(".save-status").filter({ hasText: "Saved" }).waitFor();
+      await page
+        .locator(".save-status")
+        .filter({ hasText: "Saved" })
+        .waitFor({ state: "attached" });
       const sourceTitle = (await api(`notes/${note.id}`)).title;
       await page.goto(`${base}/templates`);
       await settle(page);

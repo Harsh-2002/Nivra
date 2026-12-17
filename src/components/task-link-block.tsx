@@ -24,6 +24,8 @@ export const TaskLinkActionsContext = createContext<TaskLinkActions | null>(
   null,
 );
 
+export const EditorEditableContext = createContext(true);
+
 type TaskLinkProps = {
   taskId: string | null;
   fallbackTitle: string;
@@ -43,9 +45,9 @@ export function TaskLinkBlock({
   taskTitle,
   taskCompleted,
   taskRevision,
-  editable,
-}: TaskLinkProps & { blockId: string; editable: boolean }) {
+}: TaskLinkProps & { blockId: string }) {
   const actions = useContext(TaskLinkActionsContext);
+  const editable = useContext(EditorEditableContext);
   const [task, setTask] = useState<Task | null>(null);
   const [availabilityOverride, setAvailabilityOverride] = useState<{
     taskId: string;
@@ -211,7 +213,7 @@ export const taskLinkBlockSpec = createReactBlockSpec(
     content: "none",
   },
   {
-    render: ({ block, editor }) => (
+    render: ({ block }) => (
       <TaskLinkBlock
         blockId={block.id}
         taskId={block.props.taskId || null}
@@ -221,7 +223,6 @@ export const taskLinkBlockSpec = createReactBlockSpec(
         taskTitle={block.props.taskTitle}
         taskCompleted={block.props.taskCompleted}
         taskRevision={block.props.taskRevision}
-        editable={editor.isEditable}
       />
     ),
     toExternalHTML: ({ block }) => (

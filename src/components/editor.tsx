@@ -49,6 +49,7 @@ import { Button } from "./ui/button";
 import { codeBlockSpec } from "./code-block";
 import { checklistBlockSpec } from "./checklist-block";
 import {
+  EditorEditableContext,
   TaskLinkActionsContext,
   taskLinkBlockSpec,
   type TaskLinkActions,
@@ -586,103 +587,105 @@ export default function Editor({
       }}
     >
       <TaskLinkActionsContext.Provider value={taskLinkActions ?? null}>
-        <BlockNoteView
-          editor={editor}
-          theme={resolvedTheme === "dark" ? "dark" : "light"}
-          editable={initialEditable}
-          formattingToolbar={editable && !onCreateLinkedTask}
-          sideMenu={false}
-          slashMenu={false}
-          onChange={() => {
-            const next = {
-              schemaVersion: 1 as const,
-              blocks: editor.document as unknown as Document["blocks"],
-            };
-            const serialized = documentSignature(next);
-            if (suppressedDocument.current === serialized) {
-              suppressedDocument.current = null;
-              return;
-            }
-            if (documentSignature(document) === serialized) return;
-            onChange(next);
-          }}
-        >
-          {editable && (
-            <EditorSideMenu onCreateLinkedTask={onCreateLinkedTask} />
-          )}
-          {editable && onCreateLinkedTask && (
-            <FormattingToolbarController
-              formattingToolbar={() => (
-                <LinkedTaskToolbar onCreate={onCreateLinkedTask} />
-              )}
-            />
-          )}
-          {editable && (
-            <SuggestionMenuController
-              triggerCharacter="/"
-              getItems={async (query) =>
-                filterSuggestionItems(
-                  [
-                    ...getDefaultReactSlashMenuItems(editor).filter((item) =>
-                      allowUpload
-                        ? true
-                        : !/image|file|video|audio|upload/i.test(
-                            `${item.title} ${item.subtext || ""} ${item.group}`,
-                          ),
-                    ),
-                    {
-                      title: "Drawing",
-                      subtext: "Sketch on a freeform canvas",
-                      group: "Artifacts",
-                      icon: <PencilLine size={18} />,
-                      aliases: ["canvas", "excalidraw", "draw"],
-                      onItemClick: () => insert("canvas"),
-                    },
-                  ],
-                  query,
-                )
+        <EditorEditableContext.Provider value={editable}>
+          <BlockNoteView
+            editor={editor}
+            theme={resolvedTheme === "dark" ? "dark" : "light"}
+            editable={initialEditable}
+            formattingToolbar={editable && !onCreateLinkedTask}
+            sideMenu={false}
+            slashMenu={false}
+            onChange={() => {
+              const next = {
+                schemaVersion: 1 as const,
+                blocks: editor.document as unknown as Document["blocks"],
+              };
+              const serialized = documentSignature(next);
+              if (suppressedDocument.current === serialized) {
+                suppressedDocument.current = null;
+                return;
               }
-            />
-          )}
-          {editable && (
-            <SuggestionMenuController
-              triggerCharacter="[["
-              getItems={async (query) => {
-                const notes = await apiItems<NoteSummary>(
-                  `notes?limit=20&q=${encodeURIComponent(query)}`,
-                ).catch(() => {
-                  notify.error(
-                    "Could not find notes. Try linking again when connected.",
-                  );
-                  return [];
-                });
-                return notes
-                  .filter((note) => note.id !== noteId)
-                  .map((note) => ({
-                    title: note.title || "Untitled",
-                    subtext: note.text.slice(0, 80),
-                    group: "Link a note",
-                    icon: <FileText size={16} />,
-                    onItemClick: () =>
-                      editor.insertInlineContent([
-                        {
-                          type: "link",
-                          href: `/?note=${note.id}`,
-                          content: [
-                            {
-                              type: "text",
-                              text: note.title || "Untitled",
-                              styles: {},
-                            },
-                          ],
-                        },
-                        " ",
-                      ]),
-                  }));
-              }}
-            />
-          )}
-        </BlockNoteView>
+              if (documentSignature(document) === serialized) return;
+              onChange(next);
+            }}
+          >
+            {editable && (
+              <EditorSideMenu onCreateLinkedTask={onCreateLinkedTask} />
+            )}
+            {editable && onCreateLinkedTask && (
+              <FormattingToolbarController
+                formattingToolbar={() => (
+                  <LinkedTaskToolbar onCreate={onCreateLinkedTask} />
+                )}
+              />
+            )}
+            {editable && (
+              <SuggestionMenuController
+                triggerCharacter="/"
+                getItems={async (query) =>
+                  filterSuggestionItems(
+                    [
+                      ...getDefaultReactSlashMenuItems(editor).filter((item) =>
+                        allowUpload
+                          ? true
+                          : !/image|file|video|audio|upload/i.test(
+                              `${item.title} ${item.subtext || ""} ${item.group}`,
+                            ),
+                      ),
+                      {
+                        title: "Drawing",
+                        subtext: "Sketch on a freeform canvas",
+                        group: "Artifacts",
+                        icon: <PencilLine size={18} />,
+                        aliases: ["canvas", "excalidraw", "draw"],
+                        onItemClick: () => insert("canvas"),
+                      },
+                    ],
+                    query,
+                  )
+                }
+              />
+            )}
+            {editable && (
+              <SuggestionMenuController
+                triggerCharacter="[["
+                getItems={async (query) => {
+                  const notes = await apiItems<NoteSummary>(
+                    `notes?limit=20&q=${encodeURIComponent(query)}`,
+                  ).catch(() => {
+                    notify.error(
+                      "Could not find notes. Try linking again when connected.",
+                    );
+                    return [];
+                  });
+                  return notes
+                    .filter((note) => note.id !== noteId)
+                    .map((note) => ({
+                      title: note.title || "Untitled",
+                      subtext: note.text.slice(0, 80),
+                      group: "Link a note",
+                      icon: <FileText size={16} />,
+                      onItemClick: () =>
+                        editor.insertInlineContent([
+                          {
+                            type: "link",
+                            href: `/?note=${note.id}`,
+                            content: [
+                              {
+                                type: "text",
+                                text: note.title || "Untitled",
+                                styles: {},
+                              },
+                            ],
+                          },
+                          " ",
+                        ]),
+                    }));
+                }}
+              />
+            )}
+          </BlockNoteView>
+        </EditorEditableContext.Provider>
       </TaskLinkActionsContext.Provider>
     </div>
   );
