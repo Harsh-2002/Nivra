@@ -19,7 +19,7 @@ const criticalPaths = [
   "node_modules/@napi-rs/canvas",
   "node_modules/next",
   "node_modules/@excalidraw/excalidraw",
-  "node_modules/@fontsource-variable/geist",
+  "node_modules/@fontsource-variable/inter",
   "node_modules/react",
   "node_modules/react-dom",
   "node_modules/better-auth",

@@ -198,6 +198,18 @@ export const apiInputs = {
       message: "Provide at least one setting to change.",
     }),
   accountPassword: credentials.omit({ username: true }),
+  accountSsoUpdate: z
+    .object({
+      revision: z.number().int().nonnegative(),
+      enabled: z.boolean(),
+      displayName: z.string().trim().min(1).max(80),
+      issuer: z.string().trim().max(2048),
+      clientId: z.string().trim().max(512),
+      clientSecret: z.string().max(4096).optional(),
+      clearClientSecret: z.boolean().optional(),
+      scopes: z.array(z.string().trim().min(1).max(128)).max(20).optional(),
+    })
+    .strict(),
   recovery: credentials
     .omit({ username: true })
     .extend({ code: z.string().min(30).max(100) }),

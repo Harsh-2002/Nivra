@@ -19,10 +19,14 @@ export function PublishDialog({
   note,
   onClose,
   beforeAction,
+  onPublicationChange,
+  onCloseAutoFocus,
 }: {
   note: Note;
   onClose: () => void;
   beforeAction: () => Promise<boolean>;
+  onPublicationChange: (publication: Publication | null) => void;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const [publication, setPublication] = useState<Publication | null>(null);
   const [loading, setLoading] = useState(true);
@@ -32,14 +36,24 @@ export function PublishDialog({
   const [origin, setOrigin] = useState("");
   const confirm = useConfirm();
   useEffect(() => {
-    api<Publication | null>(`notes/${note.id}/publication`)
+    const controller = new AbortController();
+    api<Publication | null>(`notes/${note.id}/publication`, {
+      signal: controller.signal,
+    })
       .then((result) => {
+        if (controller.signal.aborted) return;
         setPublication(result);
+        onPublicationChange(result);
         setOrigin(location.origin);
       })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [note.id]);
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [note.id, onPublicationChange]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -63,6 +77,7 @@ export function PublishDialog({
     >
       <DialogContent
         className={`publish-dialog ${preview ? "with-preview" : ""}`}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <header>
           <DialogTitle>
@@ -163,12 +178,15 @@ export function PublishDialog({
                 disabled={loading || busy}
                 onClick={() =>
                   void run(async () => {
-                    setPublication(
-                      await api<Publication>(`notes/${note.id}/publication`, {
+                    const result = await api<Publication>(
+                      `notes/${note.id}/publication`,
+                      {
                         method: "POST",
                         body: JSON.stringify({ revision: note.revision }),
-                      }),
+                      },
                     );
+                    setPublication(result);
+                    onPublicationChange(result);
                     notify.success("Note published.");
                   })
                 }
@@ -197,6 +215,7 @@ export function PublishDialog({
                       method: "DELETE",
                     });
                     setPublication(null);
+                    onPublicationChange(null);
                     notify.success("Share link removed.");
                   });
                 }}

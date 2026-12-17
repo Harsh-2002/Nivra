@@ -68,7 +68,7 @@ function rangeLabel(start: string, period: JournalPeriod) {
     : `${dateLabel(start)} – ${dateLabel(end)}`;
 }
 
-function noteDateLabel(note: NoteSummary) {
+export function noteDateLabel(note: NoteSummary) {
   if (note.journalPeriodStart) {
     return note.journalPeriod && note.journalPeriod !== "daily"
       ? rangeLabel(note.journalPeriodStart, note.journalPeriod)

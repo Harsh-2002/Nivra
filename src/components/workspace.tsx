@@ -16,7 +16,6 @@ import {
   ArrowUpDown,
   RefreshCw,
   Loader2,
-  ArrowRight,
   Grid2X2,
   Heart,
   NotebookPen,
@@ -48,6 +47,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { api, apiItems, authRequest } from "@/lib/client";
@@ -314,7 +315,10 @@ export function Workspace({
     focusCreate?: boolean;
     openId?: string;
   }>({ query: "" });
-  const initialLink = useRef(false);
+  const initialUrl = useRef(
+    typeof window === "undefined" ? null : window.location.href,
+  );
+  const tagDialogTrigger = useRef<HTMLButtonElement | null>(null);
   const [tagDialog, setTagDialog] = useState<{
     id?: string;
     name: string;
@@ -713,11 +717,12 @@ export function Workspace({
     ],
   );
   useEffect(() => {
-    if (initialLink.current) return;
-    const id = new URL(window.location.href).searchParams.get("note");
-    const requestedView = workspaceView(window.location.pathname) ?? undefined;
+    if (!initialUrl.current) return;
+    const url = new URL(initialUrl.current);
+    const id = url.searchParams.get("note");
+    const requestedView = workspaceView(url.pathname) ?? undefined;
     const timer = setTimeout(() => {
-      initialLink.current = true;
+      initialUrl.current = null;
       if (id && /^[a-f0-9-]{36}$/.test(id))
         void navigateNote(id, [], requestedView);
     }, 0);
@@ -1082,23 +1087,33 @@ export function Workspace({
             {[
               { id: "overview", label: "Overview", Icon: Grid2X2 },
               { id: "favorites", label: "Favorites", Icon: Heart },
-              { id: "all", label: "Notes", Icon: StickyNote },
+              { id: "all", label: "Notes", Icon: StickyNote, groupStart: true },
               { id: "journal", label: "Journal", Icon: NotebookPen },
               { id: "templates", label: "Templates", Icon: LayoutTemplate },
-              { id: "tasks", label: "Tasks", Icon: SquareCheckBig },
+              {
+                id: "tasks",
+                label: "Tasks",
+                Icon: SquareCheckBig,
+                groupStart: true,
+              },
               { id: "calendar", label: "Calendar", Icon: CalendarDays },
-              { id: "bookmarks", label: "Bookmarks", Icon: LibraryBig },
+              {
+                id: "bookmarks",
+                label: "Bookmarks",
+                Icon: LibraryBig,
+                groupStart: true,
+              },
               { id: "artifacts", label: "Artifacts", Icon: Layers },
               { id: "forms", label: "Forms", Icon: ClipboardList },
-              { id: "trash", label: "Trash", Icon: Trash },
-            ].map(({ id, label, Icon }) => (
+              { id: "trash", label: "Trash", Icon: Trash, groupStart: true },
+            ].map(({ id, label, Icon, groupStart }) => (
               <NavigationTooltip
                 key={id}
                 enabled={!sidebar && !drawer}
                 label={label}
               >
                 <button
-                  className={`nav-item ${view === id && !tag ? "active" : ""}`}
+                  className={`nav-item ${groupStart ? "nav-group-start" : ""} ${view === id && !tag ? "active" : ""}`}
                   aria-label={label}
                   aria-current={view === id && !tag ? "page" : undefined}
                   onClick={() => void filter(id)}
@@ -1548,13 +1563,20 @@ export function Workspace({
                 <div className="list-header-top">
                   <div className="list-header-title">
                     <h1>{title}</h1>
-                    <span
-                      className={`note-count ${shownNotes ? "" : "is-pending"}`}
-                    >
-                      {rows.length}
-                      {shownHasMore ? "+" : ""}
-                    </span>
                   </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="note-create-button"
+                    onClick={() =>
+                      void (view === "journal"
+                        ? writeJournal(journalDate, journalPeriod)
+                        : create())
+                    }
+                  >
+                    <Plus size={15} />
+                    {view === "journal" ? "Write entry" : "New note"}
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -1569,55 +1591,7 @@ export function Workspace({
                     <NavigationIcon />
                   </Button>
                 </div>
-                <div className="list-header-actions">
-                  {view === "journal" && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Write a journal entry"
-                      title="Write a journal entry"
-                      onClick={() =>
-                        void writeJournal(journalDate, journalPeriod)
-                      }
-                    >
-                      <Plus size={16} />
-                    </Button>
-                  )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Sort notes"
-                      >
-                        <ArrowUpDown size={15} />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {[
-                        { value: "updated", label: "Last edited" },
-                        { value: "created", label: "Date created" },
-                        { value: "title", label: "Title" },
-                      ].map((item) => (
-                        <DropdownMenuItem
-                          key={item.value}
-                          onSelect={() => setSort(item.value)}
-                        >
-                          {item.label}
-                          {sort === item.value && (
-                            <span className="ml-auto">✓</span>
-                          )}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
               </header>
-              <p className="list-description">
-                {view === "journal"
-                  ? `One entry for each ${journalPeriod === "daily" ? "day" : journalPeriod === "weekly" ? "week" : "month"} you write.`
-                  : "Write and organize your ideas."}
-              </p>
               {view === "journal" && (
                 <div className="journal-period-controls">
                   <Label className="sr-only" htmlFor="journal-period">
@@ -1664,23 +1638,48 @@ export function Workspace({
                   </Button>
                 </div>
               )}
-              <div className="search-field">
-                <Search size={15} />
-                <Input
-                  ref={searchRef}
-                  aria-label={
-                    view === "journal"
-                      ? "Search journal entries"
-                      : "Search notes"
-                  }
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={
-                    view === "journal"
-                      ? "Search journal entries…"
-                      : "Search your notes…"
-                  }
-                />
+              <div className="note-list-search">
+                <div className="search-field">
+                  <Search size={15} />
+                  <Input
+                    ref={searchRef}
+                    aria-label={
+                      view === "journal"
+                        ? "Search journal entries"
+                        : "Search notes"
+                    }
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={
+                      view === "journal"
+                        ? "Search journal entries…"
+                        : "Search your notes…"
+                    }
+                  />
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" aria-label="Sort notes">
+                      <ArrowUpDown size={15} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuRadioGroup
+                      value={sort}
+                      onValueChange={setSort}
+                    >
+                      <DropdownMenuRadioItem value="updated">
+                        Last edited
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="created">
+                        Date created
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="title">
+                        Title
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
               <div
                 className="note-list-scroll"
@@ -1726,28 +1725,8 @@ export function Workspace({
                           ? `One entry for each ${journalPeriod === "daily" ? "day" : journalPeriod === "weekly" ? "week" : "month"} you write.`
                           : "Start with a thought. The rest will follow."}
                     </p>
-                    {view === "all" && !query && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void create()}
-                      >
-                        <Plus size={14} />
-                        Create a note
-                      </Button>
-                    )}
                     {view === "journal" && !query && (
                       <div className="journal-empty-actions">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            void writeJournal(journalDate, journalPeriod)
-                          }
-                        >
-                          <Plus size={14} />
-                          Write entry
-                        </Button>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -1764,6 +1743,7 @@ export function Workspace({
                   rows.map((note) => (
                     <button
                       className={`note-list-item ${active?.id === note.id ? "selected" : ""}`}
+                      aria-current={active?.id === note.id ? "page" : undefined}
                       key={note.id}
                       onClick={() => void open(note)}
                     >
@@ -1773,10 +1753,11 @@ export function Workspace({
                           <Star size={12} fill="currentColor" />
                         )}
                       </div>
-                      <p>
-                        {note.text.replace(/\s+/g, " ").slice(0, 110) ||
-                          "An idea waiting to happen…"}
-                      </p>
+                      {note.text.trim() && (
+                        <p>
+                          {note.text.replace(/\s+/g, " ").trim().slice(0, 110)}
+                        </p>
+                      )}
                       <footer>
                         <time>
                           {new Date(note.updatedAt).toLocaleDateString(
@@ -1796,6 +1777,9 @@ export function Workspace({
                       </footer>
                     </button>
                   ))
+                )}
+                {shownNotes && !!rows.length && (query || shownHasMore) && (
+                  <p className="note-list-loaded">{rows.length} shown</p>
                 )}
                 {!error && shownHasMore && (
                   <div className="note-list-more">
@@ -1823,6 +1807,10 @@ export function Workspace({
               initial={active}
               focusTerms={focusTerms}
               onCapture={() => capture.current?.open()}
+              onCreateTag={(trigger) => {
+                tagDialogTrigger.current = trigger;
+                setTagDialog({ name: "" });
+              }}
               tags={tags}
               onSaved={onSaved}
               backLabel={
@@ -1868,30 +1856,14 @@ export function Workspace({
                       ? `Open an entry to reflect, or start a ${journalPeriod === "daily" ? "daily" : journalPeriod === "weekly" ? "weekly" : "monthly"} entry.`
                       : "Pick a note to keep going, or start something new."}
                   </p>
-                  {view === "journal" ? (
-                    <div className="journal-empty-actions">
-                      <Button
-                        variant="outline"
-                        onClick={() =>
-                          void writeJournal(journalDate, journalPeriod)
-                        }
-                      >
-                        Create journal entry
-                        <ArrowRight size={15} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          void writeJournal(journalDate, journalPeriod, null)
-                        }
-                      >
-                        Start blank
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button variant="outline" onClick={() => void create()}>
-                      Create a note
-                      <ArrowRight size={15} />
+                  {view === "journal" && rows.length > 0 && (
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        void writeJournal(journalDate, journalPeriod, null)
+                      }
+                    >
+                      Start blank
                     </Button>
                   )}
                   {view !== "journal" && (
@@ -1914,6 +1886,12 @@ export function Workspace({
       >
         <DialogContent
           onCloseAutoFocus={(event) => {
+            if (tagDialogTrigger.current) {
+              event.preventDefault();
+              tagDialogTrigger.current.focus({ preventScroll: true });
+              tagDialogTrigger.current = null;
+              return;
+            }
             if (window.innerWidth >= 1024) return;
             event.preventDefault();
             document

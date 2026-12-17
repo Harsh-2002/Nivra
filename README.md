@@ -72,7 +72,7 @@ All three deployment settings are optional. Copy [.env.example](.env.example) to
 | `NIVRA_PUBLIC_URL`          | Address saved during setup       | Explicit public origin for a reverse proxy.   |
 | `NIVRA_ENCRYPTION_KEY_FILE` | Generated key in the data volume | Mounted external key containing 32 raw bytes. |
 
-Encryption defaults on and is chosen once during onboarding. **Settings → System** manages storage, upload limits, backups and smart features. S3 files and backups can share one connection and bucket. See [architecture and recovery](docs/architecture.md) for storage details.
+Encryption defaults on and is chosen once during onboarding. **Settings → System** manages storage, upload limits, backups and smart features. **Settings → Account → Single sign-on** configures Pocket ID or another OpenID Connect provider; link the owner account before using the sign-in button. S3 files and backups can share one connection and bucket. See [architecture and recovery](docs/architecture.md) for storage details.
 
 The container runs as `nivra` (UID/GID 1000), listens on port 3000 and stores persistent data in `/data`. For a host directory:
 

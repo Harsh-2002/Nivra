@@ -5,6 +5,35 @@ import { ftsQuery } from "./validation";
 import { matchingRows } from "./search-plan";
 import { HttpError } from "./http";
 import { journalKindSql, journalPeriodSql } from "./journal-classification";
+
+export function recallMemory(owner: string, query: string, limit: number) {
+  if (query.split(/\s+/).filter(Boolean).length > 20)
+    throw new HttpError(400, "Use at most 20 search terms.");
+  const match = ftsQuery(query);
+  if (!match) return [];
+
+  return sqlite()
+    .prepare(
+      `SELECT n.id, n.title, n.revision,
+              substr(replace(snippet(notes_fts, 1, '', '', '…', 32), char(10), ' '), 1, 360) AS excerpt
+       FROM notes_fts JOIN notes n ON notes_fts.rowid=n.rowid
+       WHERE notes_fts MATCH ? AND n.owner_id=? AND n.trashed_at IS NULL
+         AND n.kind='note' AND ${journalPeriodSql("n")} IS NULL
+         AND EXISTS (
+           SELECT 1 FROM note_tags nt JOIN tags t ON t.id=nt.tag_id
+           WHERE nt.note_id=n.id AND t.name='Memory' COLLATE NOCASE
+         )
+       ORDER BY bm25(notes_fts, 2, 1), n.updated_at DESC, n.id
+       LIMIT ?`,
+    )
+    .all(match, owner, limit) as {
+    id: string;
+    title: string;
+    revision: number;
+    excerpt: string;
+  }[];
+}
+
 export function agentSearch(
   owner: string,
   input: { query: string; limit: number; offset: number },

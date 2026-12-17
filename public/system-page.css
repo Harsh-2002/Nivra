@@ -1,9 +1,9 @@
 @font-face {
-  font-family: Geist;
+  font-family: "Inter Variable";
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("/reader/geist-latin-wght-normal.woff2") format("woff2");
+  src: url("/reader/inter-latin-opsz-normal.woff2") format("woff2");
 }
 .public-system {
   color-scheme: light dark;
@@ -13,7 +13,7 @@
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: Geist, sans-serif;
+  font-family: "Inter Variable", system-ui, sans-serif;
 }
 .public-system * {
   box-sizing: border-box;

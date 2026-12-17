@@ -32,6 +32,9 @@ import {
   CalendarDays,
   Zap,
   ListTodo,
+  Info,
+  Link2,
+  Globe,
 } from "lucide-react";
 import { FeedbackOutlet } from "./inline-feedback";
 import { notify } from "@/lib/feedback";
@@ -39,17 +42,21 @@ import { Button } from "./ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { remapDocument } from "@/lib/document";
 import { api, ApiError, downloadRequest } from "@/lib/client";
-import type { Note, Tag, SearchResult, Task } from "@/lib/types";
-import { localDate } from "@/lib/dates";
+import type { Note, Publication, Tag, SearchResult, Task } from "@/lib/types";
+import { formatDateTime, localDate } from "@/lib/dates";
 import { HistoryDialog } from "./history-dialog";
 import { NoteConnections } from "./note-connections";
 import type { EditorTools, TaskSelection } from "./editor";
@@ -58,7 +65,13 @@ import { useConfirm } from "./confirm-provider";
 import { PublishDialog } from "./publish-dialog";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
-import { JournalReview } from "./journal-review";
+import { JournalReview, noteDateLabel } from "./journal-review";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "./ui/dialog";
 
 const Editor = dynamic(() => import("./editor"), {
   ssr: false,
@@ -68,6 +81,7 @@ type Props = {
   initial: Note;
   focusTerms?: string[];
   onCapture: () => void;
+  onCreateTag: (trigger: HTMLButtonElement | null) => void;
   tags: Tag[];
   onSaved: (note: Note) => void;
   onBack: () => void;
@@ -82,6 +96,7 @@ export function NotePane({
   initial,
   focusTerms,
   onCapture,
+  onCreateTag,
   tags,
   onSaved,
   onBack,
@@ -95,12 +110,21 @@ export function NotePane({
   const [note, setNote] = useState(initial);
   const current = useRef(initial);
   const capturePending = useRef(false);
+  const createTagPending = useRef(false);
   const [state, setState] = useState<
     "saved" | "saving" | "dirty" | "error" | "conflict"
   >("saved");
+  const [savedConfirmation, setSavedConfirmation] = useState(false);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const [history, setHistory] = useState(false);
+  const [publication, setPublication] = useState<Publication | null>(null);
+  const publicationRequest = useRef<AbortController | null>(null);
+  const [notePanel, setNotePanel] = useState<"details" | "connections" | null>(
+    null,
+  );
+  const panelPending = useRef<typeof notePanel>(null);
+  const noteActionsRef = useRef<HTMLButtonElement>(null);
   const confirm = useConfirm();
   const version = useRef(0);
   const savedVersion = useRef(0);
@@ -151,6 +175,26 @@ export function NotePane({
     };
   }, [note.title]);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
+  useEffect(() => {
+    if (!savedConfirmation) return;
+    const timeout = setTimeout(() => setSavedConfirmation(false), 1800);
+    return () => clearTimeout(timeout);
+  }, [savedConfirmation]);
+  useEffect(() => {
+    if (note.trashedAt) return;
+    const controller = new AbortController();
+    publicationRequest.current = controller;
+    void api<Publication | null>(`notes/${note.id}/publication`, {
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) setPublication(result);
+      })
+      .catch(() => {
+        // The sharing dialog retries the lookup when explicitly opened.
+      });
+    return () => controller.abort();
+  }, [note.id, note.trashedAt]);
   const setTools = useCallback((value: EditorTools) => {
     tools.current = value;
   }, []);
@@ -166,6 +210,7 @@ export function NotePane({
     if (blocked.current) return false;
     const snapshot = current.current;
     const checkpoint = version.current;
+    setSavedConfirmation(false);
     setState("saving");
     const promise = (async () => {
       try {
@@ -188,7 +233,9 @@ export function NotePane({
         };
         if (mounted.current) {
           setNote(current.current);
-          setState(checkpoint === version.current ? "saved" : "dirty");
+          const settled = checkpoint === version.current;
+          setState(settled ? "saved" : "dirty");
+          setSavedConfirmation(settled);
           setError("");
         }
         onSaved(result);
@@ -316,20 +363,24 @@ export function NotePane({
       return "failed";
     }
   }
-  function beginLinkedTask() {
-    const selection = tools.current?.taskSelection();
-    if (!selection) {
-      setTaskLinkError("Select text, or place the cursor in a checklist item.");
-      return;
-    }
-    setTaskLinkError("");
-    setTaskDraft({
-      selection,
-      title: selection.title,
-      idempotencyKey: crypto.randomUUID(),
-    });
-    requestAnimationFrame(() => taskTitleRef.current?.focus());
-  }
+  const beginLinkedTask = useCallback(
+    (selection = tools.current?.taskSelection()) => {
+      if (!selection) {
+        setTaskLinkError(
+          "Select text, or place the cursor in a checklist item.",
+        );
+        return;
+      }
+      setTaskLinkError("");
+      setTaskDraft({
+        selection,
+        title: selection.title,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      requestAnimationFrame(() => taskTitleRef.current?.focus());
+    },
+    [],
+  );
   async function createLinkedTask(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const draft = taskDraft;
@@ -524,19 +575,107 @@ export function NotePane({
     });
   }
   const [editorKey, setEditorKey] = useState(0);
+  const journalDate = noteDateLabel(note);
+  const tagOptions = tags.length ? (
+    tags.map((tag) => {
+      const checked = note.tags.some((selected) => selected.id === tag.id);
+      return (
+        <DropdownMenuCheckboxItem
+          key={tag.id}
+          checked={checked}
+          onSelect={(event) => {
+            if (note.tags.length) event.preventDefault();
+          }}
+          onCheckedChange={(selected) =>
+            change({
+              tags: selected
+                ? [...note.tags, tag]
+                : note.tags.filter((item) => item.id !== tag.id),
+            })
+          }
+        >
+          <span className="tag-dot" data-color={tag.color} />
+          {tag.name}
+        </DropdownMenuCheckboxItem>
+      );
+    })
+  ) : (
+    <DropdownMenuItem
+      onSelect={() => {
+        createTagPending.current = true;
+      }}
+    >
+      <TagIcon size={15} />
+      Create a tag
+    </DropdownMenuItem>
+  );
+  const restoreActionsFocus = (event: Event) => {
+    event.preventDefault();
+    noteActionsRef.current?.focus();
+  };
   return (
     <section className="note-pane" data-note-id={note.id}>
       {sharing && (
         <PublishDialog
           note={note}
           beforeAction={flush}
+          onPublicationChange={setPublication}
+          onCloseAutoFocus={restoreActionsFocus}
           onClose={() => setSharing(false)}
         />
       )}
+      <Dialog
+        open={notePanel !== null}
+        onOpenChange={(open) => {
+          if (!open) setNotePanel(null);
+        }}
+      >
+        <DialogContent
+          className="note-panel-dialog"
+          onCloseAutoFocus={restoreActionsFocus}
+        >
+          <DialogTitle>
+            {notePanel === "connections" ? "Related items" : "Note details"}
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            {notePanel === "connections"
+              ? "Links, tasks and bookmarks connected to this note."
+              : "Dates for this note."}
+          </DialogDescription>
+          {notePanel === "connections" ? (
+            <NoteConnections
+              noteId={note.id}
+              revision={note.revision}
+              onOpenNote={async (id) => {
+                const opened = await onNavigateNote(id);
+                if (opened) setNotePanel(null);
+                return opened;
+              }}
+              onOpenItem={async (item) => {
+                const opened = await onNavigateItem(item);
+                if (opened) setNotePanel(null);
+                return opened;
+              }}
+            />
+          ) : (
+            <dl className="note-details-dates">
+              <div>
+                <dt>Created</dt>
+                <dd>{formatDateTime(note.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Last edited</dt>
+                <dd>{formatDateTime(note.updatedAt)}</dd>
+              </div>
+            </dl>
+          )}
+        </DialogContent>
+      </Dialog>
       {history && (
         <HistoryDialog
           note={note}
           onClose={() => setHistory(false)}
+          onCloseAutoFocus={restoreActionsFocus}
           onRestore={async (id) => {
             if (!(await flush()))
               throw new Error("Save your edits before restoring a version.");
@@ -647,50 +786,40 @@ export function NotePane({
                       <span className={`save-status ${state}`} role="status">
                         {state === "saving" ? (
                           <Loader2 size={12} className="animate-spin" />
-                        ) : state === "saved" ? (
-                          <Check size={12} />
+                        ) : state === "saved" && savedConfirmation ? (
+                          <Check size={14} aria-hidden="true" />
                         ) : state === "error" || state === "conflict" ? (
                           <AlertCircle size={12} />
                         ) : null}
-                        {state === "saved"
-                          ? "Saved"
-                          : state === "saving"
-                            ? "Saving"
-                            : "Unsaved"}
+                        {state === "saved" ? (
+                          <span className="sr-only">Saved</span>
+                        ) : state === "saving" ? (
+                          "Saving…"
+                        ) : (
+                          "Unsaved"
+                        )}
                       </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Share and publish note"
-                        title="Share and publish"
-                        disabled={!!note.trashedAt || taskMutationPending}
-                        onClick={() =>
-                          void action(async () => setSharing(true))
-                        }
-                      >
-                        <Share2 size={17} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={
-                          note.favorite
-                            ? "Remove from favorites"
-                            : "Add to favorites"
-                        }
-                        onClick={() => change({ favorite: !note.favorite })}
-                        disabled={!!note.trashedAt || taskMutationPending}
-                      >
-                        <Star
-                          size={17}
-                          fill={note.favorite ? "currentColor" : "none"}
-                        />
-                      </Button>
+                      {publication && (
+                        <span className="note-state-label">
+                          <Globe size={14} /> Published
+                        </span>
+                      )}
+                      {note.favorite && (
+                        <span className="note-state-label" title="Favorite">
+                          <Star
+                            size={15}
+                            fill="currentColor"
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">Favorite</span>
+                        </span>
+                      )}
                     </>
                   )}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
+                        ref={noteActionsRef}
                         variant="ghost"
                         size="icon"
                         aria-label="Note actions"
@@ -702,44 +831,82 @@ export function NotePane({
                     <DropdownMenuContent
                       align="end"
                       onCloseAutoFocus={(event) => {
+                        if (createTagPending.current) {
+                          event.preventDefault();
+                          createTagPending.current = false;
+                          onCreateTag(noteActionsRef.current);
+                        }
+                        if (panelPending.current) {
+                          event.preventDefault();
+                          setNotePanel(panelPending.current);
+                          panelPending.current = null;
+                        }
                         if (capturePending.current) {
                           event.preventDefault();
                           capturePending.current = false;
+                          noteActionsRef.current?.focus({
+                            preventScroll: true,
+                          });
                           onCapture();
                         }
                       }}
                     >
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          panelPending.current = "details";
+                        }}
+                      >
+                        <Info size={15} />
+                        Note details
+                      </DropdownMenuItem>
                       {!note.trashedAt && (
                         <>
-                          <DropdownMenuLabel className="note-width-control">
-                            Page width
-                          </DropdownMenuLabel>
-                          <DropdownMenuRadioGroup
-                            className="note-width-control"
-                            value={note.editorWidth}
-                            onValueChange={(value) =>
-                              change({
-                                editorWidth:
-                                  value === "wide" ? "wide" : "standard",
-                              })
+                          {!note.tags.length && (
+                            <DropdownMenuSub>
+                              <DropdownMenuSubTrigger>
+                                <TagIcon size={15} />
+                                Add tags
+                              </DropdownMenuSubTrigger>
+                              <DropdownMenuPortal>
+                                <DropdownMenuSubContent className="max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto">
+                                  {tagOptions}
+                                </DropdownMenuSubContent>
+                              </DropdownMenuPortal>
+                            </DropdownMenuSub>
+                          )}
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              panelPending.current = "connections";
+                            }}
+                          >
+                            <Link2 size={15} />
+                            Related items
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              change({ favorite: !note.favorite })
                             }
                           >
-                            <DropdownMenuRadioItem value="standard">
-                              <AlignCenter size={15} />
-                              Standard
-                            </DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem value="wide">
-                              <MoveHorizontal size={15} />
-                              Wide
-                            </DropdownMenuRadioItem>
-                          </DropdownMenuRadioGroup>
-                          <DropdownMenuSeparator className="note-width-control" />
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem onSelect={beginLinkedTask}>
-                            <ListTodo size={15} />
-                            Create linked task
+                            <Star size={15} />
+                            {note.favorite
+                              ? "Remove from favorites"
+                              : "Add to favorites"}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onSelect={() => uploadRef.current?.click()}
+                          >
+                            <Paperclip size={15} />
+                            Attach a file
+                          </DropdownMenuItem>
+                          {!journalDate && (
+                            <DropdownMenuItem
+                              onSelect={() => beginLinkedTask()}
+                            >
+                              <ListTodo size={15} />
+                              Create linked task
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem
                             onSelect={() =>
                               scheduleItem(
@@ -754,6 +921,35 @@ export function NotePane({
                             <ScheduleIcon size={15} />
                             Schedule
                           </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger className="note-width-control">
+                              <MoveHorizontal size={15} />
+                              Page width
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuPortal>
+                              <DropdownMenuSubContent>
+                                <DropdownMenuRadioGroup
+                                  value={note.editorWidth}
+                                  onValueChange={(value) =>
+                                    change({
+                                      editorWidth:
+                                        value === "wide" ? "wide" : "standard",
+                                    })
+                                  }
+                                >
+                                  <DropdownMenuRadioItem value="standard">
+                                    <AlignCenter size={15} />
+                                    Standard
+                                  </DropdownMenuRadioItem>
+                                  <DropdownMenuRadioItem value="wide">
+                                    <MoveHorizontal size={15} />
+                                    Wide
+                                  </DropdownMenuRadioItem>
+                                </DropdownMenuRadioGroup>
+                              </DropdownMenuSubContent>
+                            </DropdownMenuPortal>
+                          </DropdownMenuSub>
                           <DropdownMenuItem
                             onSelect={() =>
                               void action(async () => setHistory(true))
@@ -764,9 +960,11 @@ export function NotePane({
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
-                            disabled={!!note.trashedAt}
                             onSelect={() =>
-                              void action(async () => setSharing(true))
+                              void action(async () => {
+                                publicationRequest.current?.abort();
+                                setSharing(true);
+                              })
                             }
                           >
                             <Share2 size={15} />
@@ -788,19 +986,13 @@ export function NotePane({
                             Duplicate note
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onSelect={() => uploadRef.current?.click()}
-                            disabled={!!note.trashedAt}
-                          >
-                            <Paperclip size={15} />
-                            Attach a file
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
+                            className="note-quick-control"
                             onSelect={() => {
                               capturePending.current = true;
                             }}
                           >
                             <Zap size={15} />
-                            Quick
+                            Quick capture
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onSelect={() =>
@@ -831,19 +1023,12 @@ export function NotePane({
                           <DropdownMenuSeparator />
                         </>
                       )}
-                      <DropdownMenuItem onSelect={() => void toggleTrash()}>
-                        {note.trashedAt ? (
-                          <>
-                            <RotateCcw size={15} />
-                            Restore note
-                          </>
-                        ) : (
-                          <>
-                            <Trash2 size={15} />
-                            Move to trash
-                          </>
-                        )}
-                      </DropdownMenuItem>
+                      {!note.trashedAt && (
+                        <DropdownMenuItem onSelect={() => void toggleTrash()}>
+                          <Trash2 size={15} />
+                          Move to trash
+                        </DropdownMenuItem>
+                      )}
                       {note.trashedAt && (
                         <DropdownMenuItem
                           variant="destructive"
@@ -857,19 +1042,14 @@ export function NotePane({
                   </DropdownMenu>
                 </div>
               </header>
-              <div className="note-date">
-                {note.journalPeriod || note.dailyDate ? (
+              {journalDate && (
+                <div className="note-date">
                   <span className="note-kind">
                     <CalendarDays size={14} />
-                    Journal · {note.journalPeriod || "daily"} ·{" "}
+                    Journal · {journalDate}
                   </span>
-                ) : null}
-                {new Date(note.createdAt).toLocaleDateString(undefined, {
-                  month: "long",
-                  day: "numeric",
-                  year: "numeric",
-                })}
-              </div>
+                </div>
+              )}
               <textarea
                 ref={titleRef}
                 rows={1}
@@ -883,80 +1063,58 @@ export function NotePane({
                 maxLength={300}
                 disabled={!!note.trashedAt || taskMutationPending}
               />
-              <div className="note-tags">
-                {note.tags.map((tag) => (
-                  <span
-                    key={tag.id}
-                    className="tag-chip"
-                    data-color={
-                      tags.find((item) => item.id === tag.id)?.color ||
-                      tag.color
-                    }
-                  >
+              {note.tags.length > 0 && (
+                <div className="note-tags">
+                  {note.tags.map((tag) => (
                     <span
-                      className="tag-dot"
+                      key={tag.id}
+                      className="tag-chip"
                       data-color={
                         tags.find((item) => item.id === tag.id)?.color ||
                         tag.color
                       }
-                    />
-                    <span className="tag-chip-label">{tag.name}</span>
-                    {!note.trashedAt && (
-                      <button
-                        aria-label={`Remove ${tag.name} tag`}
-                        disabled={taskMutationPending}
-                        onClick={() =>
-                          change({
-                            tags: note.tags.filter((t) => t.id !== tag.id),
-                          })
+                    >
+                      <span
+                        className="tag-dot"
+                        data-color={
+                          tags.find((item) => item.id === tag.id)?.color ||
+                          tag.color
                         }
-                      >
-                        <X size={11} />
-                      </button>
-                    )}
-                  </span>
-                ))}
-                {!note.trashedAt && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        className="add-tag"
-                        disabled={taskMutationPending}
-                      >
-                        <TagIcon size={13} />
-                        {note.tags.length ? "Add tag" : "Add tags"}
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      {tags.length ? (
-                        tags.map((tag) => (
-                          <DropdownMenuItem
-                            key={tag.id}
-                            onSelect={(e) => {
-                              e.preventDefault();
-                              change({
-                                tags: note.tags.some((t) => t.id === tag.id)
-                                  ? note.tags.filter((t) => t.id !== tag.id)
-                                  : [...note.tags, tag],
-                              });
-                            }}
-                          >
-                            <span className="tag-dot" data-color={tag.color} />
-                            <span className="flex-1">{tag.name}</span>
-                            {note.tags.some((t) => t.id === tag.id) && (
-                              <Check size={14} />
-                            )}
-                          </DropdownMenuItem>
-                        ))
-                      ) : (
-                        <div className="menu-hint">
-                          Create a tag in the sidebar first.
-                        </div>
+                      />
+                      <span className="tag-chip-label">{tag.name}</span>
+                      {!note.trashedAt && (
+                        <button
+                          aria-label={`Remove ${tag.name} tag`}
+                          disabled={taskMutationPending}
+                          onClick={() =>
+                            change({
+                              tags: note.tags.filter((t) => t.id !== tag.id),
+                            })
+                          }
+                        >
+                          <X size={11} />
+                        </button>
                       )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
+                    </span>
+                  ))}
+                  {!note.trashedAt && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          className="add-tag"
+                          disabled={taskMutationPending}
+                        >
+                          <TagIcon size={13} />
+                          Manage tags
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        {tagOptions}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+              )}
               {taskDraft && (
                 <form
                   className="writing-task-compose"
@@ -1019,15 +1177,8 @@ export function NotePane({
                 editable={!note.trashedAt && !taskMutationPending}
                 onOpenNote={onNavigateNote}
                 taskLinkActions={taskLinkActions}
+                onCreateLinkedTask={journalDate ? undefined : beginLinkedTask}
               />
-              {!note.trashedAt && (
-                <NoteConnections
-                  noteId={note.id}
-                  revision={note.revision}
-                  onOpenNote={onNavigateNote}
-                  onOpenItem={onNavigateItem}
-                />
-              )}
             </div>
           </div>
           {note.journalPeriod && !note.trashedAt && (

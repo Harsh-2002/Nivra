@@ -288,9 +288,10 @@ export default async function verifyNivra(page, phase) {
         id,
       "Conflict draft can be recovered as a separate note",
     );
-    await button("Share and publish note").click();
+    await button("Note actions").click();
+    await page.getByRole("menuitem", { name: "Share & publish" }).click();
     await button("Preview note").click();
-    await page.locator(".publish-preview .bn-editor").waitFor();
+    await page.locator(".publish-preview .note-reading").waitFor();
     check(
       (await page.locator(".publish-preview").innerText()).includes(
         "A durable searchable thought",

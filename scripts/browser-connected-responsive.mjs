@@ -188,12 +188,20 @@ export default async function verifyConnectedResponsive(
     await page.locator(".note-picker-popover").waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await openNote(note.id, width);
-    await page.getByRole("button", { name: /^Related items/ }).click();
+    await page.getByRole("button", { name: "Note actions" }).click();
+    await page.getByRole("menuitem", { name: "Related items" }).click();
     await page
       .locator(".connection-row")
       .filter({ hasText: target.title })
       .waitFor();
-    await inspect("Related items", width);
+    await inspect("Related items", width, ".note-panel-dialog");
+    await page
+      .getByRole("dialog", { name: "Related items" })
+      .getByRole("button", { name: "Close" })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Related items" })
+      .waitFor({ state: "hidden" });
     await page
       .getByRole("button", { name: "Note actions", exact: true })
       .click();

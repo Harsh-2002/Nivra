@@ -21,6 +21,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { MfaSettings } from "./mfa-settings";
+import { OidcSettings } from "./oidc-settings";
 import { PasskeySettings } from "./passkey-settings";
 import { RecoveryCard } from "./auth-screen";
 import { api, authRequest, downloadRequest } from "@/lib/client";
@@ -28,7 +29,8 @@ import { importFiles, type ImportResult } from "@/lib/import-files";
 import type { Owner, Settings } from "@/lib/types";
 
 type Section = "account" | "data" | "agents" | "system";
-type AccountView = "profile" | "password" | "recovery" | "mfa" | "passkeys";
+type AccountView =
+  "profile" | "password" | "recovery" | "mfa" | "passkeys" | "sso";
 export function SettingsPanel({
   open,
   onClose,
@@ -269,6 +271,18 @@ export function SettingsPanel({
                       </button>
                       <button
                         disabled={busy || mfaGuard}
+                        onClick={() => setAccountView("sso")}
+                      >
+                        <span>
+                          <strong>Single sign-on</strong>
+                          <small>
+                            Use Pocket ID or another OpenID Connect provider.
+                          </small>
+                        </span>
+                        <ChevronRight size={16} />
+                      </button>
+                      <button
+                        disabled={busy || mfaGuard}
                         onClick={() => setAccountView("password")}
                       >
                         <span>
@@ -355,6 +369,12 @@ export function SettingsPanel({
                     hasPassword={hasPassword}
                     onGuardChange={setMfaGuard}
                     onSignOut={() => run(onSignOut)}
+                  />
+                )}
+                {accountView === "sso" && (
+                  <OidcSettings
+                    beforeAction={beforeAction}
+                    onGuardChange={setMfaGuard}
                   />
                 )}
                 {accountView === "password" && (

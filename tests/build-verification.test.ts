@@ -60,7 +60,12 @@ async function createArtifact({ omitted = [] }: { omitted?: string[] } = {}) {
     recursive: true,
   });
   await mkdir(publicReaderRoot, { recursive: true });
-  for (const file of ["main.js", "reader.css", "geist-latin-wght-normal.woff2"])
+  for (const file of [
+    "main.js",
+    "reader.css",
+    "inter-latin-opsz-normal.woff2",
+    "inter-latin-opsz-italic.woff2",
+  ])
     await writeFile(path.join(publicReaderRoot, file), "fixture");
 
   return { directory, standaloneRoot, publicReaderRoot };

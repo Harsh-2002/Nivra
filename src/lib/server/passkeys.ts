@@ -80,6 +80,28 @@ export const authGuard = createAuthMiddleware(async (ctx) => {
       message: "Your account name and login identifier are fixed after setup.",
       code: "ACCOUNT_IDENTITY_FIXED",
     });
+  if (ctx.path === "/unlink-account")
+    throw new APIError("FORBIDDEN", {
+      message: "Use Settings to unlink single sign-on.",
+    });
+  if (ctx.path === "/link-social") {
+    if (ctx.body?.provider !== "oidc")
+      throw new APIError("BAD_REQUEST", {
+        message: "This sign-in provider is not available.",
+      });
+    const session = await getSessionFromCtx(ctx);
+    if (!session)
+      throw new APIError("UNAUTHORIZED", {
+        message: "Sign in to link single sign-on.",
+      });
+    if (
+      Date.now() - new Date(session.session.createdAt).getTime() >=
+      passkeyFreshSeconds * 1000
+    )
+      throw new APIError("FORBIDDEN", {
+        message: "Sign in again before linking single sign-on.",
+      });
+  }
   if (!ctx.path?.startsWith("/passkey/")) return;
   const origin = new URL(installationUrl() || "http://localhost:3000");
   if (

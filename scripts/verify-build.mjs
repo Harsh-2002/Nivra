@@ -81,7 +81,12 @@ export function verifyStandaloneArtifact({
       "PDF preview rendering is missing from the shipping artifact.",
     );
 
-  for (const file of ["main.js", "reader.css", "geist-latin-wght-normal.woff2"])
+  for (const file of [
+    "main.js",
+    "reader.css",
+    "inter-latin-opsz-normal.woff2",
+    "inter-latin-opsz-italic.woff2",
+  ])
     if (!existsSync(path.join(publicReaderRoot, file)))
       throw new Error("A prebuilt public reader asset is missing.");
 

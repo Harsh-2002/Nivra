@@ -38,6 +38,7 @@ export function Nivra({
     setup: boolean;
     installation?: { encrypted: boolean; locked: boolean; publicUrl: string };
     methods: { password: boolean; passkey: boolean };
+    sso?: { available: boolean; label: string };
     owner: Owner | null;
     settings: Settings | null;
   } | null>(null);
@@ -130,6 +131,7 @@ export function Nivra({
       setup={status.setup}
       installation={status.installation}
       methods={status.methods}
+      sso={status.sso}
       onReady={refresh}
     />
   );

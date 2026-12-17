@@ -38,9 +38,18 @@ const result = await postcss([tailwind({ optimize: true })]).process(
 await writeFile(
   "public/reader/reader.css",
   result.css +
-    '\n@font-face{font-family:"Geist Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url("/reader/geist-latin-wght-normal.woff2") format("woff2")}',
+    '\n@font-face{font-family:"Inter Variable";font-style:normal;font-weight:100 900;font-display:swap;src:url("/reader/inter-latin-opsz-normal.woff2") format("woff2")}' +
+    '\n@font-face{font-family:"Inter Variable";font-style:italic;font-weight:100 900;font-display:swap;src:url("/reader/inter-latin-opsz-italic.woff2") format("woff2")}',
 );
 await copyFile(
-  "node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2",
-  "public/reader/geist-latin-wght-normal.woff2",
+  "node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2",
+  "public/reader/inter-latin-opsz-normal.woff2",
+);
+await copyFile(
+  "node_modules/@fontsource-variable/inter/files/inter-latin-opsz-italic.woff2",
+  "public/reader/inter-latin-opsz-italic.woff2",
+);
+await copyFile(
+  "node_modules/@fontsource-variable/inter/LICENSE",
+  "public/reader/Inter-OFL.txt",
 );

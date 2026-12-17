@@ -208,9 +208,7 @@ try {
       await page
         .getByRole("heading", { name: "Your journal is empty" })
         .waitFor();
-      await page
-        .getByRole("button", { name: "Write a journal entry" })
-        .waitFor();
+      await page.getByRole("button", { name: "Write entry" }).waitFor();
       assert.equal(
         await page.locator(".note-list-scroll [role=alert]").count(),
         0,
@@ -317,7 +315,7 @@ try {
           sourceText,
           "Creating a linked task requires a selected passage",
         );
-        await openMenuAction(page, "Create linked task");
+        await page.getByRole("button", { name: "Create linked task" }).click();
         const taskTitle = page.getByRole("textbox", { name: "Task title" });
         await taskTitle.waitFor();
         assert.equal(await taskTitle.inputValue(), sourceText);
@@ -554,9 +552,7 @@ try {
             url.pathname === "/api/v1/journals"
           );
         });
-        await page
-          .getByRole("button", { name: "Write a journal entry" })
-          .click();
+        await page.getByRole("button", { name: "Write entry" }).click();
         assert.ok(
           (await createJournalResponse).ok(),
           "The selected weekly journal should be created successfully",

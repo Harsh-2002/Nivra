@@ -200,27 +200,32 @@
 }
 
 .notes-list .list-header-title h1 {
-  flex: 0 0 auto;
-  overflow: visible;
-  text-overflow: clip;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.notes-list .list-header-title .note-count {
-  flex: 0 0 auto;
+.notes-list .note-create-button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
-.notes-list .list-header-actions {
+.note-list-search {
   display: flex;
-  min-height: 36px;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  margin: 0 20px 12px;
 }
 
-.notes-list .list-header-actions > button {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
+.notes-list .note-list-search .search-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.note-list-loaded {
+  padding: 12px 14px;
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 
 .writing-inline-error {
@@ -434,19 +439,33 @@
     min-height: 44px;
   }
 
-  .notes-list .list-header-actions,
-  .notes-list .list-header-actions > button {
+  .notes-list .note-create-button,
+  .note-list-search > button,
+  .note-panel-dialog [data-slot="dialog-close"] {
     min-height: 44px;
   }
 
-  .notes-list .list-header-actions > button {
-    width: 44px;
+  .note-list-search > button,
+  .note-panel-dialog [data-slot="dialog-close"] {
     min-width: 44px;
-    height: 44px;
   }
   .journal-period-controls [data-slot="select-trigger"],
   .journal-period-controls .date-picker-trigger {
     min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .note-panel-dialog[data-slot="dialog-content"] {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    translate: none;
+    border-radius: 16px 16px 0 0;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
   }
 }
 

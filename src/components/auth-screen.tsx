@@ -18,6 +18,7 @@ import {
   EyeOff,
   Loader2,
   KeyRound,
+  LogIn,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Checkbox } from "./ui/checkbox";
@@ -95,6 +96,7 @@ export function AuthScreen({
   setup,
   installation: initialInstallation,
   methods,
+  sso,
   onReady,
   continuationError,
   oauthQuery,
@@ -102,6 +104,7 @@ export function AuthScreen({
   setup: boolean;
   installation?: { encrypted: boolean; locked: boolean; publicUrl: string };
   methods: { password: boolean; passkey: boolean };
+  sso?: { available: boolean; label: string };
   onReady: (result?: { url?: string; redirect_uri?: string }) => void;
   continuationError?: string;
   oauthQuery?: string;
@@ -137,7 +140,33 @@ export function AuthScreen({
   const [error, setError] = useState("");
   const passkeysSupported = usePasskeySupported();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [ssoBusy, setSsoBusy] = useState(false);
   const { theme } = useTheme();
+  async function startSso() {
+    if (busy) return;
+    setBusy(true);
+    setSsoBusy(true);
+    setError("");
+    try {
+      const result = await authRequest("sign-in/social", {
+        provider: "oidc",
+        callbackURL: "/",
+        ...(oauthQuery ? { oauth_query: oauthQuery } : {}),
+      });
+      if (typeof result?.url !== "string" || !result.url)
+        throw new Error(
+          "Single sign-on could not start. Try again or use your password.",
+        );
+      window.location.assign(result.url);
+    } catch (e) {
+      setError(
+        (e as Error).message ||
+          "Single sign-on could not start. Try again or use your password.",
+      );
+      setBusy(false);
+      setSsoBusy(false);
+    }
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -442,6 +471,24 @@ export function AuthScreen({
                   ? "Use your saved recovery code to set a new password. Registered passkeys stay valid; remove unwanted keys in Settings after signing in."
                   : "Pick up where your thoughts left off."}
             </p>
+            {!setup && !recovering && sso?.available && (
+              <div className="auth-passkeys">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={busy}
+                  onClick={() => void startSso()}
+                >
+                  {ssoBusy ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <LogIn size={16} />
+                  )}{" "}
+                  Sign in with {sso.label}
+                </Button>
+              </div>
+            )}
             {!setup && !recovering && methods.passkey && (
               <div className="auth-passkeys">
                 <Button
@@ -741,11 +788,14 @@ export function AuthScreen({
                 )}
               </button>
             )}
-            {!methods.password && continuationError && (
-              <p className="form-error" role="alert">
-                {continuationError}
-              </p>
-            )}
+            {!setup &&
+              !recovering &&
+              !methods.password &&
+              (error || continuationError) && (
+                <p className="form-error" role="alert">
+                  {error || continuationError}
+                </p>
+              )}
           </>
         )}
         {step > 0 && error && (

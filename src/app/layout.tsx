@@ -1,4 +1,5 @@
-import "@fontsource-variable/geist";
+import "@fontsource-variable/inter/opsz.css";
+import "@fontsource-variable/inter/opsz-italic.css";
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { brandDescription, brandTagline } from "@/lib/brand";

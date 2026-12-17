@@ -10,6 +10,7 @@ type Status = {
   setup: boolean;
   owner: unknown;
   methods: { password: boolean; passkey: boolean };
+  sso?: { available: boolean; label: string };
 };
 const idPattern = /^[a-p]{32}$/;
 export function ExtensionConnect() {
@@ -74,6 +75,7 @@ export function ExtensionConnect() {
       <AuthScreen
         setup={false}
         methods={status.methods}
+        sso={status.sso}
         onReady={() => {
           void api<Status>("status").then(setStatus);
         }}

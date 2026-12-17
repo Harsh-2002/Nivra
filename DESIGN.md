@@ -27,80 +27,80 @@ colors:
   tag-pink: "#ec4899"
 typography:
   headline:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "26px"
     fontWeight: 550
     lineHeight: 1.4
-    letterSpacing: "-0.035em"
+    letterSpacing: "-0.02em"
   headline-mobile:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "24px"
     fontWeight: 550
     lineHeight: 1.4
-    letterSpacing: "-0.035em"
+    letterSpacing: "-0.02em"
   editor-h1:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "24px"
     fontWeight: 600
     lineHeight: 1.35
   editor-h2:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "20px"
     fontWeight: 600
     lineHeight: 1.35
   editor-h3:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "18px"
     fontWeight: 600
     lineHeight: 1.35
   editor-h4:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "16px"
     fontWeight: 600
     lineHeight: 1.35
   editor-h5:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "15px"
     fontWeight: 600
     lineHeight: 1.35
   editor-h6:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "14px"
     fontWeight: 600
     lineHeight: 1.35
   editor-h5-mobile:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "16px"
     fontWeight: 600
     lineHeight: 1.35
   editor-h6-mobile:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "16px"
     fontWeight: 600
     lineHeight: 1.35
   body:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.65
+    lineHeight: 1.7
   interface:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "14px"
     fontWeight: 400
   button:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "14px"
     fontWeight: 500
   navigation:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "13px"
     fontWeight: 450
   search:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "12px"
     fontWeight: 400
   label:
-    fontFamily: '"Geist Variable", system-ui, sans-serif'
+    fontFamily: '"Inter Variable", system-ui, sans-serif'
     fontSize: "11px"
     fontWeight: 400
   code:
@@ -176,7 +176,7 @@ components:
 
 **Creative North Star: "The Quiet Page"**
 
-Nivra keeps the surrounding workspace quiet so the note remains the largest, clearest surface. Bundled Geist, neutral light and dark grounds, fine separators, and restrained controls give it the familiar Vercel-like shadcn character chosen for this build.
+Nivra keeps the surrounding workspace quiet so the note remains the largest, clearest surface. Bundled Inter, neutral light and dark grounds, fine separators, and restrained controls keep the interface familiar and let the writing lead.
 
 The desktop workspace places navigation, a searchable note index, and a fluid editor side by side. On smaller screens, the app changes which pane is visible to protect the writing area. Color stays with user-authored drawings, diagrams, highlighted code, named tag-color metadata, and clear semantic states.
 
@@ -218,18 +218,18 @@ Destructive actions retain a reserved semantic color; it does not become a gener
 
 ## Typography
 
-**Display Font:** Geist Variable (system-ui, sans-serif fallback)
+**Display Font:** Inter Variable (system-ui, sans-serif fallback)
 
-**Body Font:** Geist Variable (system-ui, sans-serif fallback)
+**Body Font:** Inter Variable (system-ui, sans-serif fallback)
 
 **Label/Mono Font:** ui-monospace, SFMono-Regular, monospace for source and code.
 
-**Character:** The locally bundled Geist family keeps the app direct and compact without introducing a display face. Weight and spacing create hierarchy while prose remains open and readable.
+**Character:** Locally bundled Inter uses optical sizing for both compact interface labels and longer prose without introducing a second sans. Weight and spacing create hierarchy; small gaps distinguish navigation groups without expanding each row.
 
 ### Hierarchy
 
 - **Headline:** The headline token sizes the editor title at 26px desktop and 24px mobile; the public reader keeps its separate title sizing.
-- **Body:** The body token governs desktop BlockNote prose at 14px with 1.65 line spacing. Mobile editing stays at 16px, and the public reader remains 16px with 1.75 line spacing.
+- **Body:** The body token governs desktop BlockNote prose at 14px with 1.7 line spacing. Mobile editing stays at 16px, and the public reader remains 16px with 1.75 line spacing.
 - **Interface:** The interface token sets the compact application baseline.
 - **Button:** A slightly stronger interface weight marks actions without changing the family.
 - **Navigation and labels:** Smaller roles support note counts, timestamps, navigation, and tags.
@@ -238,7 +238,7 @@ Destructive actions retain a reserved semantic color; it does not become a gener
 
 ## Layout
 
-The desktop notes view uses a 216px navigation rail, a 300px searchable note list, and a fluid editor. Standard writing uses a centered 740px outer maximum with 44px horizontal gutters, leaving up to 652px for note content; its top gutter is 44px. Wide writing removes the outer maximum and fills the available editor pane while keeping the same gutters and type scale. Below 1100px the editor gutters reduce to 36px; below 1024px the Standard surface can grow to 760px as the rail becomes a drawer. At 767px and below, mobile shows either the list or open note with a visible back action, 20px writing gutters, a 24px editor title, and 16px prose. The mobile viewport resizes for the software keyboard so editing controls remain reachable. Save state and note actions sit inside the writing surface above the date, title, tags, and body, all using the same gutter. The labeled Page width choice is stored with each note.
+The desktop notes view uses a 216px navigation rail, a 300px searchable note list, and a fluid editor. The list header keeps New note visible and pairs Sort with Search. Standard writing uses a centered 740px outer maximum with 44px horizontal gutters, leaving up to 652px for note content; its top gutter is 44px. Wide writing removes the outer maximum and fills the available editor pane while keeping the same gutters and type scale. Below 1100px the editor gutters reduce to 36px; below 1024px the Standard surface can grow to 760px as the rail becomes a drawer. At 767px and below, mobile shows either the list or open note with a visible back action, 20px writing gutters, a 24px editor title, and 16px prose. The mobile viewport resizes for the software keyboard so editing controls remain reachable. Note actions and active save feedback sit above the title. Only assigned tags and the Journal entry’s actual date or period appear in the writing flow. Ordinary dates, empty tag controls, Related items, and Page width sit in Note actions. The labeled Page width choice is stored with each note.
 
 The note list and note editor own their vertical scrolling inside the viewport. Onboarding and settings reuse the same typography, neutral borders, and theme roles rather than introducing another visual system. On desktop, Settings sits in a centered 600px dialog with horizontal Appearance, Account, and Import & export tabs; its content scrolls without visible scrollbar chrome. The public reader uses responsive reading gutters and renders the immutable published snapshot as semantic HTML on each request. Its header contains only “Shared note” and the publication date, and code highlighting and diagram rendering load as enhancements.
 
@@ -305,7 +305,7 @@ The dedicated task view keeps one inline creation form above Open and Completed 
 
 ### Artifacts
 
-The private shelf shares the Bookmarks content width, neutral surfaces, Geist typography and shadcn controls. Keep the introduction brief and the dashed Paste/Upload/Add text intake compact. Desktop type filters sit beside search; phones use the shared Select so four labels and counts do not wrap across multiple rows. Cards use the same grid and content hierarchy as Bookmarks: a consistent 4:3 preview frame and a 72px filename/action footer. At widths up to 480px use one readable column; wider phones/tablets use two, and desktop adapts to available width. Menus stay below the preview, with 44px targets. Never let an image's natural proportions stretch the shelf. The viewer has a fixed title/close header, a bounded scrolling body, and one action footer. All three share a 24px desktop / 16px mobile gutter. Viewer grids use `minmax(0, 1fr)`, filenames wrap within their column, and the editable title reserves the close target's space. Pasted text uses a fixed-height scrolling field; extracted text preserves spacing in a keyboard-focusable region. Mobile actions use equal columns with 44px targets. Read again stays beside the extracted-text heading. Preserve unsaved text when renaming and reset mutation state when changing viewer items; late extraction responses must not replace another open item. Audio/video use the shared player without an empty text-extraction section. Keep saving, extraction failure, retry and long-content states explicit and within viewport bounds.
+The private shelf shares the Bookmarks content width, neutral surfaces, Inter typography and shadcn controls. Keep the introduction brief and the dashed Paste/Upload/Add text intake compact. Desktop type filters sit beside search; phones use the shared Select so four labels and counts do not wrap across multiple rows. Cards use the same grid and content hierarchy as Bookmarks: a consistent 4:3 preview frame and a 72px filename/action footer. At widths up to 480px use one readable column; wider phones/tablets use two, and desktop adapts to available width. Menus stay below the preview, with 44px targets. Never let an image's natural proportions stretch the shelf. The viewer has a fixed title/close header, a bounded scrolling body, and one action footer. All three share a 24px desktop / 16px mobile gutter. Viewer grids use `minmax(0, 1fr)`, filenames wrap within their column, and the editable title reserves the close target's space. Pasted text uses a fixed-height scrolling field; extracted text preserves spacing in a keyboard-focusable region. Mobile actions use equal columns with 44px targets. Read again stays beside the extracted-text heading. Preserve unsaved text when renaming and reset mutation state when changing viewer items; late extraction responses must not replace another open item. Audio/video use the shared player without an empty text-extraction section. Keep saving, extraction failure, retry and long-content states explicit and within viewport bounds.
 
 ### Code Language Picker
 
@@ -317,7 +317,7 @@ The N monogram uses the foreground on a compact rounded square and reverses agai
 
 ### Writing Surface
 
-The title field stays borderless and uses a muted surface fill with a small radius on keyboard focus instead of an outline. Its constant 12px horizontal padding extends into the writing gutter so the text stays aligned with the date, tags and body without shifting on focus. It uses the headline token at 26px on desktop and 24px on mobile; a ResizeObserver recalculates its height after available width changes so wrapped titles remain visible. Desktop BlockNote prose uses the 14px body token with 1.65 line spacing, while mobile prose returns to 16px for comfortable touch reading. Body headings follow the `editor-h1` through `editor-h6` tokens, with the mobile H5/H6 tokens, and remain scoped to note content, including nested content. The explicit sizes prevent headings from inheriting BlockNote’s 3em/2em multipliers. BlockNote blocks have 4px vertical padding, and editor source blocks use the 12px monospace token. The public reader retains 16px prose with 1.75 line spacing and its existing title and code sizes. Journal notes begin as blank pages unless a default Journal template is set, and stay separate from Notes. Formatting and slash-menu controls stay available through editor interactions. Do not add a bottom status strip or persistent insertion toolbar. The editor preserves the draft during save errors and keeps its save state close to the note.
+The title field stays borderless and uses a muted surface fill with a small radius on keyboard focus instead of an outline. Its constant 12px horizontal padding extends into the writing gutter so the text stays aligned with the date, tags and body without shifting on focus. It uses the headline token at 26px on desktop and 24px on mobile; a ResizeObserver recalculates its height after available width changes so wrapped titles remain visible. Editor prose uses 1.7 line spacing at 14px desktop and 16px mobile. Body headings follow the `editor-h1` through `editor-h6` tokens, including nested content and the mobile H5/H6 sizes. Extra space above headings separates sections; regular blocks keep 4px vertical padding. The block side menu aligns with the first rendered text line. Source blocks keep the 12px monospace token, and the public reader retains 16px prose with 1.75 line spacing and its existing title and code sizes. Journal notes begin as blank pages unless a default Journal template is set, and stay separate from Notes. Formatting and slash-menu controls stay available through editor interactions. Do not add a bottom status strip or persistent insertion toolbar. The editor preserves the draft during save errors and keeps its save state close to the note.
 
 ### Public Reader and System Pages
 
@@ -328,7 +328,7 @@ The public reader presents the publication date, “Shared note” label, title,
 ### Do:
 
 - **Do** keep navigation, the list, and the editor distinct with thin neutral separators.
-- **Do** use the locally bundled Geist family for interface, titles, and prose.
+- **Do** use the locally bundled Inter family for interface, titles, and prose.
 - **Do** preserve visible keyboard focus and reduced-motion support.
 - **Do** keep the named tag palette on owner-selected tag metadata; let drawings, diagrams, and syntax keep their own color.
 - **Do** keep note actions touch-sized on narrow screens.
@@ -348,6 +348,8 @@ Saved bookmarks show “Fetching preview…” while metadata is pending and ret
 ## Identity
 
 The mark is a plain geometric N on a solid rounded square. The favicon, installed app icons, authentication screen and sidebar use the same paths from `src/lib/brand.mjs`. Generate SVG and PNG assets with `node scripts/build-icons.mjs`; installation, development and build commands also regenerate them. The interface mark follows the current monochrome theme; app icons use a white N on a black square.
+
+The sign-in screen offers “Sign in with …” only when an external OIDC provider is enabled and linked to the owner. Settings → Account → Single sign-on follows the existing account-row and form patterns: the client secret is write-only, the redirect URI is read-only with a copy action, and unlink/remove actions use the shared confirmation dialog with visible status and error feedback.
 
 Collection sections use the full workspace width with shared 40px desktop and 20px mobile gutters. Headings, forms, filters and result lists share those edges; search and row actions align to the right gutter even on wide desktops. Note writing and reading surfaces retain their separate width controls. Overview uses the full desktop content width: the date and clock align to the right of its heading from 1024px, and its three widgets share one row from 1280px. Smaller layouts retain the stacked clock and single-column cards.
 

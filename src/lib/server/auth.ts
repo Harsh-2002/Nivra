@@ -5,6 +5,7 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
 import { apiKey } from "@better-auth/api-key";
 import { jwt } from "better-auth/plugins/jwt";
+import { genericOAuth } from "better-auth/plugins";
 import { isLoginIdentifier } from "../login-identifier";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -17,6 +18,10 @@ import path from "node:path";
 import { db, dataDir } from "./db";
 import * as schema from "./schema";
 import { requestOrigin } from "./http";
+import {
+  oidcConfigurationForAuth,
+  OIDC_PROVIDER_ID,
+} from "./oidc-configuration";
 import {
   passkeyPlugin,
   authGuard,
@@ -71,6 +76,9 @@ export function authSecret() {
   }
 }
 const instances = new Map<string, ReturnType<typeof createAuth>>();
+export function clearAuthInstances() {
+  instances.clear();
+}
 export function auth(request?: Request) {
   const origin = request
     ? requestOrigin(request)
@@ -83,6 +91,7 @@ export function auth(request?: Request) {
   return instance;
 }
 function createAuth(origin: string) {
+  const oidc = oidcConfigurationForAuth();
   return betterAuth({
     appName: "Nivra",
     baseURL: origin,
@@ -95,6 +104,17 @@ function createAuth(origin: string) {
       minPasswordLength: 12,
       maxPasswordLength: 128,
     },
+    account: {
+      updateAccountOnSignIn: false,
+      encryptOAuthTokens: true,
+      accountLinking: {
+        enabled: true,
+        disableImplicitLinking: true,
+        allowDifferentEmails: true,
+        trustedProviders: [OIDC_PROVIDER_ID],
+        updateUserInfoOnLink: false,
+      },
+    },
     plugins: [
       username({
         usernameValidator: isLoginIdentifier,
@@ -103,6 +123,35 @@ function createAuth(origin: string) {
       }),
       twoFactor({ issuer: "Nivra" }),
       passkeyPlugin(),
+      ...(oidc
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: OIDC_PROVIDER_ID,
+                  name: oidc.displayName,
+                  discoveryUrl: `${oidc.issuer}/.well-known/openid-configuration`,
+                  clientId: oidc.clientId,
+                  ...(oidc.clientSecret
+                    ? {
+                        clientSecret: oidc.clientSecret,
+                        tokenEndpointAuth: {
+                          method: "client_secret_post" as const,
+                        },
+                      }
+                    : { tokenEndpointAuth: { method: "none" as const } }),
+                  scopes: oidc.scopes,
+                  pkce: true,
+                  requireIdTokenVerification: true,
+                  disableSignUp: true,
+                  disableImplicitSignUp: true,
+                  overrideUserInfo: false,
+                  disableProviderLogout: true,
+                },
+              ],
+            }),
+          ]
+        : []),
       jwt({ disableSettingJwtHeader: true }),
       apiKey({
         defaultPrefix: "nivra_",

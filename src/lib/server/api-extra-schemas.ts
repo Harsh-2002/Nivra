@@ -89,6 +89,19 @@ export const extraOutputs = {
       .object({ id: z.string(), name: z.string(), username: z.string() })
       .nullable(),
     settings: settings.nullable(),
+    sso: z.object({ available: z.boolean(), label: z.string() }).optional(),
+  }),
+  accountSso: z.object({
+    configured: z.boolean(),
+    enabled: z.boolean(),
+    displayName: z.string(),
+    issuer: z.string(),
+    clientId: z.string(),
+    hasClientSecret: z.boolean(),
+    scopes: z.array(z.string()),
+    redirectUri: z.string(),
+    revision: count,
+    linked: z.boolean(),
   }),
   checkpoint,
   connections: z.object({

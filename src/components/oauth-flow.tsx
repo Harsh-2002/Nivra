@@ -9,6 +9,7 @@ type Status = {
   setup: boolean;
   owner: unknown;
   methods: { password: boolean; passkey: boolean };
+  sso?: { available: boolean; label: string };
 };
 export function OAuthFlow({ consent = false }: { consent?: boolean }) {
   const [status, setStatus] = useState<Status | null>(null);
@@ -108,6 +109,7 @@ export function OAuthFlow({ consent = false }: { consent?: boolean }) {
       <AuthScreen
         setup={false}
         methods={status.methods}
+        sso={status.sso}
         continuationError={error}
         oauthQuery={window.location.search.slice(1)}
         onReady={(result) => {

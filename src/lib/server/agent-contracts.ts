@@ -30,6 +30,9 @@ const note = summary
     journalPeriodStart: z.string().nullable(),
   })
   .passthrough();
+const noteText = note
+  .pick({ id: true, title: true, revision: true, text: true })
+  .strict();
 const task = summary
   .extend({
     completedAt: z.number().nullable(),
@@ -167,6 +170,11 @@ const schemas: Record<string, z.ZodType> = {
   publish_note: publication,
   search: z.array(item),
   search_items: offsetPage(item).extend({ total: count }),
+  recall_memory: z
+    .array(
+      summary.extend({ excerpt: z.string().max(360), url: z.string().url() }),
+    )
+    .max(10),
   count_items: z.object({
     exact: z.literal(true),
     state: z.enum(["active", "trash"]),
@@ -207,8 +215,8 @@ const schemas: Record<string, z.ZodType> = {
   list_artifacts: cursorPage(artifact),
   list_favorites: offsetPage(item),
   tagged_items: offsetPage(item),
-  get_note: note,
-  get_journal: note,
+  get_note: z.union([note, noteText]),
+  get_journal: z.union([note, noteText]),
   create_note: note,
   create_journal: note,
   update_note: note,

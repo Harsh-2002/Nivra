@@ -93,8 +93,13 @@ test("MCP shares content while isolating agent credentials and account administr
     return r.json();
   };
   const clients: Client[] = [];
-  const connect = async (key: string) => {
-    const client = new Client({ name: "Nivra test agent", version: "1" });
+  const connect = async (key: string, protocol?: "2026-07-28") => {
+    const client = new Client(
+      { name: "Nivra test agent", version: "1" },
+      protocol
+        ? { versionNegotiation: { mode: { pin: protocol } } }
+        : undefined,
+    );
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
         requestInit: { headers: { authorization: `Bearer ${key}` } },
@@ -235,6 +240,132 @@ test("MCP shares content while isolating agent credentials and account administr
       assert.equal(writeOnly.status, 400);
       assert.equal((await writeOnly.json()).error, "invalid_scope");
     });
+    await t.test(
+      "modern stateless clients can discover, list and call tools",
+      async (t) => {
+        const modern = await connect(fullKey, "2026-07-28");
+        assert.equal(modern.getProtocolEra(), "modern");
+        assert.equal(modern.getNegotiatedProtocolVersion(), "2026-07-28");
+        const { tools } = await modern.listTools();
+        assert.ok(tools.some((tool) => tool.name === "get_note"));
+        assert.ok(
+          tools.every(
+            (tool) =>
+              !Object.hasOwn(tool.outputSchema?.properties ?? {}, "error"),
+          ),
+        );
+        t.diagnostic(
+          `Read/write tool catalog: ${tools.length} tools, ${Buffer.byteLength(JSON.stringify(tools))} bytes`,
+        );
+        assert.equal(
+          (await call(modern, "get_instance", {})).mcpUrl,
+          `${base}/mcp`,
+        );
+      },
+    );
+    await t.test(
+      "a fresh MCP client recalls the corrected memory note",
+      async () => {
+        const grant = await human("ai-connections", {
+          action: "create-key",
+          name: "Memory pilot writer",
+          access: "full",
+        });
+        const writer = await connect(grant.key);
+        const memory = await call(writer, "create_tag", { name: "Memory" });
+        const lookup = {
+          query: 'type:note tag:"Memory" release branch',
+          limit: 5,
+        };
+        const list = (agent: Client) =>
+          call<{ items: { id: string }[] }>(agent, "search_items", lookup);
+        const recall = (agent: Client) =>
+          call<{ id: string; excerpt: string; url: string }[]>(
+            agent,
+            "recall_memory",
+            { query: "release branch", limit: 1 },
+          );
+        assert.deepEqual((await list(writer)).items, []);
+        assert.deepEqual(await recall(writer), []);
+        const input = {
+          title: "Release branch decision",
+          idempotencyKey: "memory-pilot-decision",
+          document: {
+            schemaVersion: 1,
+            blocks: [
+              {
+                id: "decision",
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Use the staging branch.", styles: {} },
+                ],
+              },
+            ],
+          },
+        };
+        const note = await call(writer, "create_note", input);
+        assert.equal((await call(writer, "create_note", input)).id, note.id);
+        await call(writer, "assign_tags", {
+          id: note.id,
+          revision: note.revision,
+          type: "note",
+          tags: [memory.id],
+        });
+        const weakerMatch = await call(writer, "create_note", {
+          title: "Routine notes",
+          markdown: "We discussed the release branch.",
+        });
+        await call(writer, "assign_tags", {
+          id: weakerMatch.id,
+          revision: weakerMatch.revision,
+          type: "note",
+          tags: [memory.id],
+        });
+        await call(writer, "create_note", {
+          title: "Release branch",
+          markdown: "An untagged release branch reference.",
+        });
+        const reader = await connect(readKey, "2026-07-28");
+        const [best] = await recall(reader);
+        assert.equal(best?.id, note.id);
+        assert.equal(best.url, `${base}/notes?note=${note.id}`);
+        assert.match(best.excerpt, /staging branch/);
+        const noteInput = { id: note.id, format: "text" };
+        assert.match(
+          String((await call(reader, "get_note", noteInput)).text),
+          /staging branch/,
+        );
+        const current = await call(writer, "get_note", { id: note.id });
+        await call(writer, "edit_note_blocks", {
+          id: note.id,
+          revision: current.revision,
+          edits: [
+            {
+              blockId: "decision",
+              block: {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Use the main branch.", styles: {} },
+                ],
+              },
+            },
+          ],
+        });
+        const freshReader = await connect(readKey);
+        const matchingNotes = (await list(freshReader)).items;
+        assert.equal(
+          matchingNotes.filter((item) => item.id === note.id).length,
+          1,
+        );
+        const [corrected] = await recall(freshReader);
+        assert.equal(corrected?.id, note.id);
+        assert.match(corrected.excerpt, /main branch/);
+        assert.equal(
+          (await call(freshReader, "get_note", noteInput)).text,
+          "Use the main branch.",
+        );
+      },
+    );
     await t.test(
       "MCP semantic search returns canonical content and preserves read-only access",
       async () => {
@@ -1083,6 +1214,7 @@ test("MCP shares content while isolating agent credentials and account administr
           },
         });
         assert.equal(initialized.status, 200, await initialized.clone().text());
+        assert.equal(initialized.headers.get("Mcp-Session-Id"), null);
         assert.match(await initialized.text(), /2025-11-25/);
         const listed = await invoke({
           jsonrpc: "2.0",
@@ -1092,6 +1224,14 @@ test("MCP shares content while isolating agent credentials and account administr
         });
         assert.equal(listed.status, 200);
         assert.match(await listed.text(), /create_note/);
+        const result = await invoke({
+          jsonrpc: "2.0",
+          id: 73,
+          method: "tools/call",
+          params: { name: "get_instance", arguments: {} },
+        });
+        assert.equal(result.status, 200);
+        assert.match(await result.text(), /"type"\s*:\s*"text"/);
       },
     );
     let note: import("../src/lib/types").Note,
@@ -1170,6 +1310,19 @@ test("MCP shares content while isolating agent credentials and account administr
           },
         );
         assert.equal(note.document.blocks[0].type, "canvas");
+        const full = await call(client, "get_note", { id: note.id });
+        const compact = await call(client, "get_note", {
+          id: note.id,
+          format: "text",
+        });
+        assert.deepEqual(full.document, note.document);
+        assert.deepEqual(compact, {
+          id: note.id,
+          title: note.title,
+          revision: note.revision,
+          text: note.text,
+        });
+        assert.ok(JSON.stringify(compact).length < JSON.stringify(full).length);
         const changed = await client.callTool({
           name: "create_note",
           arguments: { ...input, title: "different" },
@@ -1191,6 +1344,18 @@ test("MCP shares content while isolating agent credentials and account administr
         assert.equal(
           (await call(client, "get_journal", { date: "2026-10-07" })).id,
           journal.id,
+        );
+        assert.deepEqual(
+          await call(client, "get_journal", {
+            date: "2026-10-07",
+            format: "text",
+          }),
+          {
+            id: journal.id,
+            title: journal.title,
+            revision: journal.revision,
+            text: journal.text,
+          },
         );
         assert.equal(
           (

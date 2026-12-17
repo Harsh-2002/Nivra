@@ -22,6 +22,11 @@ export default async function verifyConnected(page, phase) {
     passed.push(name);
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const related = async () => {
+    await button("Note actions").click();
+    await page.getByRole("menuitem", { name: "Related items" }).click();
+    return page.getByRole("dialog", { name: "Related items" });
+  };
   const open = async (note) => {
     await page.goto(`${base}/?note=${note.id}`);
     await page
@@ -200,12 +205,14 @@ export default async function verifyConnected(page, phase) {
     await page.locator(`.bn-editor a[href="/?note=${target.id}"]`).waitFor();
     await page.locator(".save-status.saved").waitFor();
     check(true, "Double bracket autocomplete inserts a stable note link");
-    await page.getByRole("button", { name: /^Related items/ }).click();
+    const connections = await related();
     await page
       .locator(".connection-row")
       .filter({ hasText: target.title })
       .waitFor();
-    check(true, "Outgoing connection appears beneath the note");
+    check(true, "Outgoing connection appears in Related items");
+    await connections.getByRole("button", { name: "Close" }).click();
+    await connections.waitFor({ state: "hidden" });
     await page.locator(`.bn-editor a[href="/?note=${target.id}"]`).click();
     await page
       .getByRole("textbox", { name: "Note title", exact: true })
@@ -216,7 +223,7 @@ export default async function verifyConnected(page, phase) {
         .inputValue()) === target.title,
       "Internal link opens target without leaving app",
     );
-    await page.getByRole("button", { name: /^Related items/ }).click();
+    await related();
     await page
       .locator(".connection-row")
       .filter({ hasText: source.title })
@@ -322,7 +329,7 @@ export default async function verifyConnected(page, phase) {
         .inputValue()) === target.title,
       "Task note link opens the editor",
     );
-    await page.getByRole("button", { name: /^Related items/ }).click();
+    await related();
     await page
       .locator(".connection-row")
       .filter({ hasText: `Scheduled ${stamp}` })

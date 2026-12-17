@@ -32,10 +32,12 @@ export function HistoryDialog({
   note,
   onClose,
   onRestore,
+  onCloseAutoFocus,
 }: {
   note: Note;
   onClose: () => void;
   onRestore: (id: string) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [versions, setVersions] = useState<NoteVersion[]>([]);
   const [selected, setSelected] = useState("");
@@ -104,7 +106,10 @@ export function HistoryDialog({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="history-dialog">
+      <DialogContent
+        className="history-dialog"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle>Version history</DialogTitle>
         <DialogDescription>
           Earlier checkpoints of this note. Your current content stays

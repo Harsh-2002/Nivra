@@ -1,5 +1,5 @@
 import { hasPublishedMedia } from "@/lib/media-url";
-import { auth } from "@/lib/server/auth";
+import { auth, clearAuthInstances } from "@/lib/server/auth";
 import { backupStatus, startBackup, verifyBackup } from "@/lib/server/backups";
 import { completionStream } from "@/lib/server/completion-stream";
 import { uploadLimit } from "@/lib/server/config";
@@ -50,6 +50,13 @@ import {
   installationUrl,
 } from "./installation";
 import { completionEvent } from "./jobs";
+import {
+  deleteOidcConfiguration,
+  oidcLoginStatus,
+  publicOidcConfiguration,
+  unlinkOidcAccount,
+  updateOidcConfiguration,
+} from "./oidc-configuration";
 import { storageOperation } from "./storage-operations";
 import { systemApi } from "./system-api";
 import {
@@ -132,6 +139,7 @@ async function handleWorkspaceInternal(
           methods: { password: false, passkey: false },
           owner: null,
           settings: null,
+          sso: { available: false, label: "" },
         });
       if (
         method === "POST" &&
@@ -201,6 +209,7 @@ async function handleWorkspaceInternal(
         methods: loginMethods(owner?.id),
         owner: session ? owner : null,
         settings: session ? settings() : null,
+        sso: oidcLoginStatus(),
       });
     }
     if (area === "setup-passkey" && method === "POST") {
@@ -331,6 +340,9 @@ async function handleWorkspaceInternal(
               );
           database.prepare("DELETE FROM session").run();
           database.prepare("DELETE FROM verification").run();
+          database
+            .prepare("DELETE FROM account WHERE provider_id='oidc'")
+            .run();
           database
             .prepare("DELETE FROM two_factor WHERE user_id=?")
             .run(owner.id);
@@ -506,6 +518,40 @@ async function handleWorkspaceInternal(
       return await agentManagement(request, owner.id);
     if (area === "media" && method === "GET" && !id)
       return await remoteMedia(request, url.searchParams.get("url") || "");
+    if (area === "account-sso") {
+      const origin = installationUrl() || requestOrigin(request);
+      if (method === "GET" && !id)
+        return response(publicOidcConfiguration(origin));
+      if (method === "PATCH" && !id) {
+        throttle(`account-sso:${owner.id}`, 20);
+        const input = apiInputs.accountSsoUpdate.parse(await json(request));
+        const saved = await updateOidcConfiguration(input, origin);
+        clearAuthInstances();
+        return response(saved);
+      }
+      if (method === "DELETE" && !id) {
+        throttle(`account-sso:${owner.id}`, 20);
+        deleteOidcConfiguration();
+        clearAuthInstances();
+        return response({ ok: true });
+      }
+      if (method === "DELETE" && id === "link") {
+        throttle(`account-sso-link:${owner.id}`, 20);
+        if (
+          !session ||
+          Date.now() - new Date(session.session.createdAt).getTime() >=
+            passkeyFreshSeconds * 1000
+        )
+          throw new HttpError(
+            403,
+            "Sign in again before unlinking single sign-on.",
+          );
+        unlinkOidcAccount();
+        clearAuthInstances();
+        return response({ ok: true });
+      }
+      throw new HttpError(404, "This single sign-on action was not found.");
+    }
     if (area === "account-password" && method === "POST" && !id) {
       if (
         Date.now() - new Date(session!.session.createdAt).getTime() >=

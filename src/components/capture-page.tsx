@@ -28,6 +28,7 @@ type CaptureStatus = {
   setup: boolean;
   owner: { id: string } | null;
   methods: { password: boolean; passkey: boolean };
+  sso?: { available: boolean; label: string };
   installation?: { encrypted: boolean; locked: boolean; publicUrl: string };
   settings?: { theme: "light" | "dark" | "system" } | null;
 };
@@ -238,6 +239,7 @@ export function CapturePage() {
         setup={status.setup}
         installation={status.installation}
         methods={status.methods}
+        sso={status.sso}
         onReady={() => void refresh()}
       />
     );

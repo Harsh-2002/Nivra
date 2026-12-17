@@ -98,8 +98,9 @@ export default async function verifyEditorTypography(page) {
             );
             if (!updated.ok()) throw new Error("Could not persist page width.");
             await page.setViewportSize({ width, height: 900 });
-            await page.goto(`${base}/?note=${note.id}`);
+            await page.goto(`${base}/notes?note=${note.id}`);
             await page.locator(".bn-editor").waitFor();
+            await page.evaluate(() => document.fonts.ready);
             const metrics = await page.evaluate(() => {
               const editor = document.querySelector(".bn-editor");
               const read = (node) => ({
@@ -122,6 +123,7 @@ export default async function verifyEditorTypography(page) {
                   ? "dark"
                   : "light",
                 overflow: document.documentElement.scrollWidth > innerWidth,
+                editorFont: getComputedStyle(editor).fontFamily,
                 prose: [
                   ...editor.querySelectorAll(
                     '[data-content-type="paragraph"], [data-content-type="bulletListItem"], [data-content-type="numberedListItem"]',
@@ -173,12 +175,30 @@ export default async function verifyEditorTypography(page) {
                 `Heading hierarchy mismatch: ${JSON.stringify(metrics)}`,
               );
             if (
+              !metrics.editorFont.includes("Inter Variable") ||
               metrics.prose.some(
                 (prose) => prose.size !== (mobile ? 16 : 14),
               ) ||
               metrics.code.size !== 12
             )
               throw new Error("Prose, list or code hierarchy mismatch.");
+            if (width === 1440 && mode === "standard") {
+              const firstHeading =
+                '.bn-editor [data-content-type="heading"] .bn-inline-content';
+              await page.locator(firstHeading).first().hover();
+              await page.waitForFunction((selector) => {
+                const text = document.querySelector(selector);
+                const handle = document.querySelector(
+                  '.bn-side-menu [draggable="true"]',
+                );
+                if (!text || !handle) return false;
+                const firstLine =
+                  text.getBoundingClientRect().top +
+                  parseFloat(getComputedStyle(text).lineHeight) / 2;
+                const grip = handle.getBoundingClientRect();
+                return Math.abs(grip.top + grip.height / 2 - firstLine) <= 2;
+              }, firstHeading);
+            }
             await page.screenshot({
               path: `.impeccable/review/headings-${mode}-${width}-${theme}-${zoom * 100}.png`,
               fullPage: true,

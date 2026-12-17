@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import {
@@ -9,15 +15,36 @@ import {
 } from "@blocknote/core";
 import {
   createReactBlockSpec,
+  BlockColorsItem,
+  DragHandleMenu,
+  FormattingToolbar,
+  FormattingToolbarController,
+  getFormattingToolbarItems,
   getDefaultReactSlashMenuItems,
+  RemoveBlockItem,
+  SideMenu,
+  SideMenuController,
   SuggestionMenuController,
+  useComponentsContext,
   useCreateBlockNote,
+  useDictionary,
+  useEditorState,
+  useExtensionState,
 } from "@blocknote/react";
-import { filterSuggestionItems } from "@blocknote/core/extensions";
+import {
+  filterSuggestionItems,
+  SideMenuExtension,
+} from "@blocknote/core/extensions";
 import { BlockNoteView } from "@blocknote/shadcn";
 import { syntaxHighlighter } from "@blocknote/code-block";
 import * as locales from "@blocknote/core/locales";
-import { PencilLine, Download, Loader2, FileText } from "lucide-react";
+import {
+  PencilLine,
+  Download,
+  Loader2,
+  FileText,
+  ListTodo,
+} from "lucide-react";
 import { Button } from "./ui/button";
 import { codeBlockSpec } from "./code-block";
 import { checklistBlockSpec } from "./checklist-block";
@@ -37,6 +64,99 @@ import { useCspNonce } from "@/lib/csp";
 import type { Document, NoteSummary } from "@/lib/types";
 import { findSearchBlock } from "@/lib/search-context";
 import "@blocknote/shadcn/style.css";
+
+const lineAlignedSideMenu: NonNullable<
+  ComponentProps<typeof SideMenuController>["floatingUIOptions"]
+> = {
+  useFloatingOptions: {
+    middleware: [
+      {
+        name: "alignToFirstLine",
+        fn({ elements, rects, y }) {
+          const reference =
+            "contextElement" in elements.reference
+              ? elements.reference.contextElement
+              : elements.reference;
+          if (!(reference instanceof Element)) return {};
+          const text = reference.querySelector(".bn-inline-content");
+          if (!text) return {};
+          const lineHeight = Number.parseFloat(
+            getComputedStyle(text).lineHeight,
+          );
+          if (!Number.isFinite(lineHeight)) return {};
+          return {
+            y:
+              y +
+              text.getBoundingClientRect().top -
+              reference.getBoundingClientRect().top +
+              (lineHeight - rects.floating.height) / 2,
+          };
+        },
+      },
+    ],
+  },
+};
+
+function EditorSideMenu({
+  onCreateLinkedTask,
+}: {
+  onCreateLinkedTask?: (selection: TaskSelection) => void;
+}) {
+  const alignToText = useExtensionState(SideMenuExtension, {
+    selector: (state) => {
+      const type = state?.block.type;
+      return (
+        type === "paragraph" ||
+        type === "heading" ||
+        type === "quote" ||
+        type === "bulletListItem" ||
+        type === "numberedListItem" ||
+        type === "checkListItem" ||
+        type === "toggleListItem"
+      );
+    },
+  });
+  const checklist = useExtensionState(SideMenuExtension, {
+    selector: (state) =>
+      state?.block.type === "checkListItem" ? state.block : null,
+  });
+  const Components = useComponentsContext()!;
+  const dictionary = useDictionary();
+  return (
+    <SideMenuController
+      floatingUIOptions={alignToText ? lineAlignedSideMenu : undefined}
+      sideMenu={
+        checklist && onCreateLinkedTask
+          ? () => (
+              <SideMenu
+                dragHandleMenu={() => (
+                  <DragHandleMenu>
+                    <RemoveBlockItem>
+                      {dictionary.drag_handle.delete_menuitem}
+                    </RemoveBlockItem>
+                    <BlockColorsItem>
+                      {dictionary.drag_handle.colors_menuitem}
+                    </BlockColorsItem>
+                    <Components.Generic.Menu.Item
+                      className="bn-menu-item"
+                      onClick={() =>
+                        onCreateLinkedTask({
+                          blockId: checklist.id,
+                          title: textFrom(checklist.content).trim(),
+                        })
+                      }
+                    >
+                      Create linked task
+                    </Components.Generic.Menu.Item>
+                  </DragHandleMenu>
+                )}
+              />
+            )
+          : undefined
+      }
+    />
+  );
+}
 
 const CanvasDialog = dynamic(() => import("./canvas-dialog"), {
   ssr: false,
@@ -226,6 +346,67 @@ function textFrom(value: unknown): string {
     })
     .join("");
 }
+
+type TaskSourceBlock = { id: string; type: string; content?: unknown };
+
+function getTaskSelection(editor: {
+  getSelectedText: () => string;
+  getSelection: () => { blocks: TaskSourceBlock[] } | undefined;
+  getTextCursorPosition: () => { block: TaskSourceBlock };
+}): TaskSelection | null {
+  const selectedText = editor.getSelectedText().trim();
+  const selection = editor.getSelection();
+  const cursor = editor.getTextCursorPosition().block;
+  const target = selectedText
+    ? selection?.blocks.length === 1
+      ? selection.blocks[0]
+      : null
+    : cursor.type === "checkListItem"
+      ? cursor
+      : null;
+  if (!target) return null;
+  return {
+    blockId: target.id,
+    ...(selectedText ? { selectedText } : {}),
+    title: (selectedText || textFrom(target.content)).trim(),
+  };
+}
+
+function LinkedTaskToolbar({
+  onCreate,
+}: {
+  onCreate: (selection: TaskSelection) => void;
+}) {
+  const Components = useComponentsContext()!;
+  const selection = useEditorState({
+    selector: ({ editor }) => (editor ? getTaskSelection(editor) : null),
+  });
+  return (
+    <FormattingToolbar>
+      {getFormattingToolbarItems()}
+      {selection?.selectedText && (
+        <Components.FormattingToolbar.Button
+          className="bn-button"
+          label="Create linked task"
+          mainTooltip="Create linked task"
+          icon={<ListTodo size={16} />}
+          onClick={() => onCreate(selection)}
+        />
+      )}
+    </FormattingToolbar>
+  );
+}
+
+function syncEditorEditability(
+  editor: Pick<BlockNoteEditor, "isEditable" | "domElement">,
+  editable: boolean,
+) {
+  if (editor.isEditable === editable) return;
+  // Changing the view prop remounts Tiptap while its toolbars still listen.
+  editor.isEditable = editable;
+  editor.domElement?.setAttribute("tabindex", editable ? "0" : "-1");
+}
+
 export default function Editor({
   document,
   onChange,
@@ -234,6 +415,7 @@ export default function Editor({
   noteId,
   onOpenNote,
   taskLinkActions,
+  onCreateLinkedTask,
   allowUpload = true,
   contentLabel,
   focusTerms,
@@ -245,12 +427,14 @@ export default function Editor({
   noteId: string;
   onOpenNote?: (id: string) => Promise<boolean>;
   taskLinkActions?: TaskLinkActions;
+  onCreateLinkedTask?: (selection: TaskSelection) => void;
   allowUpload?: boolean;
   contentLabel?: string;
   focusTerms?: string[];
 }) {
   const { resolvedTheme } = useTheme();
   const nonce = useCspNonce();
+  const [initialEditable] = useState(editable);
   const editor = useCreateBlockNote({
     schema: editorSchema,
     domAttributes: {
@@ -280,6 +464,9 @@ export default function Editor({
       ).url;
     },
   });
+  useLayoutEffect(() => {
+    syncEditorEditability(editor, editable);
+  }, [editor, editable]);
   const suppressedDocument = useRef<string | null>(null);
   useEffect(() => {
     if (!focusTerms?.length) return;
@@ -322,21 +509,7 @@ export default function Editor({
   }, [editor]);
   useEffect(() => {
     onTools({
-      taskSelection: () => {
-        const selectedText = editor.getSelectedText().trim();
-        const selection = editor.getSelection();
-        const selectedBlock =
-          selection?.blocks.length === 1 ? selection.blocks[0] : undefined;
-        const cursorBlock = editor.getTextCursorPosition().block;
-        const target = selectedText ? selectedBlock : cursorBlock;
-        if (!target || (!selectedText && cursorBlock.type !== "checkListItem"))
-          return null;
-        return {
-          blockId: target.id,
-          ...(selectedText ? { selectedText } : {}),
-          title: (selectedText || textFrom(target.content)).trim(),
-        };
-      },
+      taskSelection: () => getTaskSelection(editor),
       syncDocument: (next) => {
         suppressedDocument.current = documentSignature(next);
         editor.replaceBlocks(
@@ -416,9 +589,9 @@ export default function Editor({
         <BlockNoteView
           editor={editor}
           theme={resolvedTheme === "dark" ? "dark" : "light"}
-          editable={editable}
-          formattingToolbar={editable}
-          sideMenu={editable}
+          editable={initialEditable}
+          formattingToolbar={editable && !onCreateLinkedTask}
+          sideMenu={false}
           slashMenu={false}
           onChange={() => {
             const next = {
@@ -434,6 +607,16 @@ export default function Editor({
             onChange(next);
           }}
         >
+          {editable && (
+            <EditorSideMenu onCreateLinkedTask={onCreateLinkedTask} />
+          )}
+          {editable && onCreateLinkedTask && (
+            <FormattingToolbarController
+              formattingToolbar={() => (
+                <LinkedTaskToolbar onCreate={onCreateLinkedTask} />
+              )}
+            />
+          )}
           {editable && (
             <SuggestionMenuController
               triggerCharacter="/"

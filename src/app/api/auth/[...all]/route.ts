@@ -2,6 +2,7 @@ import { installationExists } from "@/lib/server/installation";
 import { captureOAuthToken } from "@/lib/server/agent-auth";
 import { prepareOAuthRegistration } from "@/lib/server/oauth-registration";
 import { auth } from "@/lib/server/auth";
+import { clearOidcProviderTokens } from "@/lib/server/oidc-configuration";
 import { tokenHash } from "@/lib/server/agent-access";
 import { sqlite } from "@/lib/server/db";
 import { HttpError, readLimited, response } from "@/lib/server/http";
@@ -65,6 +66,12 @@ async function handle(request: Request) {
     }
   }
   const result = await auth(request).handler(request);
+  if (url.pathname.endsWith("/callback/oidc"))
+    try {
+      clearOidcProviderTokens();
+    } catch (error) {
+      console.error("Nivra could not clear OIDC provider tokens:", error);
+    }
   if (revoking && result.ok && typeof revokedToken === "string")
     sqlite()
       .prepare("DELETE FROM agent_tokens WHERE token_hash=?")

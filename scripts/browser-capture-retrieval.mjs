@@ -279,7 +279,9 @@ export default async function verifyCaptureRetrieval(
   }
   await page.setViewportSize({ width: 390, height: 900 });
   await page.getByRole("button", { name: "Note actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Quick", exact: true }).click();
+  await page
+    .getByRole("menuitem", { name: "Quick capture", exact: true })
+    .click();
   await input().waitFor();
   await page.waitForFunction(
     () => document.activeElement?.getAttribute("aria-label") === "Quick text",
@@ -319,7 +321,7 @@ export default async function verifyCaptureRetrieval(
     () => document.querySelectorAll(".note-list-item").length === 60,
   );
   check(
-    (await page.locator(".note-count").innerText()) === "60+",
+    (await page.locator(".note-list-loaded").innerText()) === "60 shown",
     "Paged count misleading",
   );
   await page.getByRole("button", { name: "Load more", exact: true }).click();

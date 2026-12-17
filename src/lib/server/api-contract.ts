@@ -702,6 +702,37 @@ add("account-password", "POST", "Set the owner's password", apiOutputs.ok, {
   input: apiInputs.accountPassword,
 });
 add(
+  "account-sso",
+  "GET",
+  "Read the owner's single sign-on configuration",
+  extraOutputs.accountSso,
+  { access: "owner" },
+);
+add(
+  "account-sso",
+  "PATCH",
+  "Update the owner's single sign-on configuration",
+  extraOutputs.accountSso,
+  { access: "owner", input: apiInputs.accountSsoUpdate },
+);
+add(
+  "account-sso",
+  "DELETE",
+  "Remove the single sign-on configuration",
+  apiOutputs.ok,
+  {
+    access: "owner",
+    optionalBody: true,
+  },
+);
+add(
+  "account-sso/link",
+  "DELETE",
+  "Unlink the owner's single sign-on account",
+  apiOutputs.ok,
+  { access: "owner", optionalBody: true },
+);
+add(
   "ai-consent",
   "GET",
   "Read OAuth client consent information",
