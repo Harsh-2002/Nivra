@@ -121,6 +121,17 @@ async function settle(page) {
   );
 }
 
+async function selectWithDrag(page, locator) {
+  const box = await locator.boundingBox();
+  assert.ok(box && box.width > 0, "Selected text must be visible");
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, {
+    steps: 5,
+  });
+  await page.mouse.up();
+}
+
 try {
   browser = await engines[engineName].launch();
   let linkedTaskId = null;
@@ -293,10 +304,10 @@ try {
         await page.goto(`${base}/notes?note=${toolbarNote.id}`);
         await page.getByRole("textbox", { name: "Note title" }).waitFor();
         await settle(page);
-        await page
-          .locator(".bn-editor")
-          .getByText(toolbarText, { exact: true })
-          .click({ clickCount: 3 });
+        await selectWithDrag(
+          page,
+          page.locator(".bn-editor").getByText(toolbarText, { exact: true }),
+        );
         await page.getByRole("button", { name: "Create linked task" }).click();
         const toolbarTitle = page.getByRole("textbox", {
           name: "Task title",
@@ -339,10 +350,14 @@ try {
           "An unsupported cursor-only conversion should not send a task request",
         );
 
-        await page
+        const sourcePassage = page
           .locator(".bn-editor")
-          .getByText(sourceText, { exact: true })
-          .click({ clickCount: 3 });
+          .getByText(sourceText, { exact: true });
+        if (width >= 1024) {
+          await selectWithDrag(page, sourcePassage);
+        } else {
+          await sourcePassage.click({ clickCount: 3 });
+        }
         assert.equal(
           await page.evaluate(() => String(window.getSelection())),
           sourceText,
