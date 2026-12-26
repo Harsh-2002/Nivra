@@ -6,6 +6,6 @@ The product is Nivra; its tagline is “Your thoughts, together.” The independ
 
 There is no hosted signup, team collaboration, offline editing or built-in AI chatbot. Encryption is server-side at rest, not end-to-end encryption. Do not invent adoption, testimonials, performance numbers or native applications.
 
-Starting in `v2026.12.27`, a compatible browser HTML upload keeps the original in Artifacts and creates a private Page. Books can still keep HTML as a reading copy. MCP requires protocol `2026-07-28`; credentials limit access to the owner’s chosen scope. Link to the application’s MCP guide for current connection and agent instructions.
+A compatible browser HTML upload keeps the original in Artifacts and creates a private Page. Books can still keep HTML as a reading copy. MCP requires protocol `2026-07-28`; credentials limit access to the owner’s chosen scope. Link to the application’s MCP guide for current connection and agent instructions.
 
 Use the existing monochrome Nivra identity. Linear and Polar inform the calm typography, product scale and restrained information density. Both light and dark themes must work; default to the device preference. Screenshots must show real Nivra UI with authored demonstration data, clearly identified as examples. Never publish private addresses, credentials, account identity or personal content.
