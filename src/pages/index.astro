@@ -151,7 +151,7 @@ const workflowGroups = [
         id: "mcp",
         label: "MCP",
         title: "Let your tools work with your workspace.",
-        copy: "Connect compatible agents using OAuth or an API key. Choose read-only or read and write access, and revoke it in Settings.",
+        copy: "Connect agents using OAuth or an API key. Choose read-only or read and write access. Nivra v2026.12.27 and later require MCP 2026-07-28.",
         alt: "Nivra MCP settings showing the server endpoint, client setup instructions and API-key controls.",
       },
       {
@@ -356,10 +356,10 @@ const command =
           <div id="pages">
             <dt>Pages</dt>
             <dd>
-              Paste or drop self-contained HTML to preview an interactive page
-              privately. HTML uploads go to Pages by default; in Books you can
-              choose a reading copy. Publish a snapshot to share it by link, or
-              unpublish it to revoke the link.
+              Paste or drop self-contained HTML to preview a private Page.
+              Starting in v2026.12.27, compatible HTML uploads also keep the
+              original in Artifacts. Choose a reading copy in Books, or publish
+              a saved Page snapshot to share by link.
             </dd>
           </div>
           <div>
@@ -602,8 +602,8 @@ const command =
             some space.
           </h2>
           <p>
-            Use the Docker command below once the updated image is available.
-            The quick start also covers Compose, source builds and upgrades.
+            Start with Docker. The quick start also covers Compose, source
+            builds and upgrades.
           </p>
           <a class="text-link" href={`${repository}#get-started-with-docker`}>
             Read the quick start
@@ -642,6 +642,7 @@ const command =
     <footer class="site-footer container">
       <div class="footer-links">
         <a href={repository}>GitHub</a>
+        <a href={`${repository}/blob/main/docs/mcp.md`}>MCP guide</a>
         <a href={`${repository}/blob/main/LICENSE`}>MIT license</a>
       </div>
       <button
