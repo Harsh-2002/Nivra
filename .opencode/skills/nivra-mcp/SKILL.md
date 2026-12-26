@@ -7,9 +7,9 @@ description: Connect OpenCode to Nivra over OAuth and use Nivra MCP to find or e
 
 ## Connect and verify
 
-- The owner's production endpoint is `https://notes.l3b.cc.cd/mcp`. Use a preview or other instance only when the user names it. Keep preview and production connections, data, and IDs separate.
+- Use the user's configured Nivra instance. If no instance is configured, ask for its URL before connecting. Keep preview and production connections, data, and IDs separate.
 - Check for an existing `nivra` connection before adding one. Run `opencode mcp list` to check status, then discover `get_instance` in the `nivra` namespace and verify its `mcpUrl`. This checks connectivity and the target without querying private workspace content. `Connected` alone doesn't prove OAuth: check that OAuth isn't disabled and there's no custom `Authorization` header. If an existing entry uses bearer-header authentication, update that entry in place only when a migration is authorized.
-- When setup is requested and there is no matching connection, `opencode mcp add nivra --url https://notes.l3b.cc.cd/mcp` adds a project connection in OpenCode V2. Use `--global` only when a global connection is requested. The corresponding `opencode.json(c)` entry is:
+- When setup is requested and there is no matching connection, replace `https://nivra.example/mcp` with the user's confirmed endpoint and run `opencode mcp add nivra --url https://nivra.example/mcp`. Use `--global` only when a global connection is requested. The corresponding `opencode.json(c)` entry is:
 
   ```json
   {
@@ -18,7 +18,7 @@ description: Connect OpenCode to Nivra over OAuth and use Nivra MCP to find or e
       "servers": {
         "nivra": {
           "type": "remote",
-          "url": "https://notes.l3b.cc.cd/mcp"
+          "url": "https://nivra.example/mcp"
         }
       }
     }
