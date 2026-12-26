@@ -133,15 +133,15 @@ try {
       await page.locator(".overview-widget ul[role=region]").count(),
       0,
     );
-    const widgetHeadings = await page
-      .locator(".overview-widget h2")
-      .allTextContents();
     for (const title of [
       "Open tasks",
       "Recent notes and files",
       "Recent bookmarks",
     ])
-      assert.ok(widgetHeadings.includes(title), `Overview includes ${title}`);
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    const widgetHeadings = await page
+      .locator(".overview-widget h2")
+      .allTextContents();
     assert.equal(widgetHeadings.length, new Set(widgetHeadings).size);
     assert.equal(
       widgetHeadings.length,
@@ -428,7 +428,7 @@ try {
         page.getByRole("button", { name: /^Remove Audit.* tag$/ }).first(),
       );
       await touchTarget(
-        page.getByRole("button", { name: "Add tag", exact: true }),
+        page.getByRole("button", { name: "Manage tags", exact: true }),
       );
     }
     await page.goto(`${base}/journal?note=${fixtures.journal.id}`);
@@ -481,7 +481,11 @@ try {
     await rowActions.focus();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Edit", exact: true }).waitFor();
+    await page.keyboard.press("Home");
     await page.keyboard.press("ArrowDown");
+    await page.waitForFunction(
+      () => document.activeElement?.textContent?.trim() === "Edit",
+    );
     await page.keyboard.press("Enter");
     await page.getByLabel(/^Name\b/).waitFor();
     if (await page.evaluate(() => matchMedia("(pointer: fine)").matches))

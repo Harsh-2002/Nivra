@@ -57,12 +57,14 @@
   font-size: 26px;
   font-weight: 600;
 }
-@media (max-width: 767px) {
+@media (max-width: 1023px), (pointer: coarse) {
   .capture-page button,
   .capture-page input,
   .capture-page [role="combobox"] {
     min-height: 44px;
   }
+}
+@media (max-width: 767px) {
   .capture-page input,
   .capture-page textarea {
     font-size: 16px;
