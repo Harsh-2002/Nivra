@@ -346,7 +346,17 @@ export default async function verifyPlanning(page) {
     await candidate.waitFor();
     await candidate.click();
     await page.locator("#calendar-new-task-duration").fill("60");
+    const scheduleResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/tasks/" + second.id) &&
+        response.request().method() === "PATCH",
+    );
     await button("Schedule task").click();
+    const scheduleResponse = await scheduleResponsePromise;
+    assert.ok(
+      scheduleResponse.ok(),
+      `Task scheduling failed: ${scheduleResponse.status()}`,
+    );
     const placed = await api("tasks/" + second.id);
     assert.equal(placed.schedule?.start.slice(11), "10:30");
     assert.equal(placed.schedule?.durationMinutes, 60);
