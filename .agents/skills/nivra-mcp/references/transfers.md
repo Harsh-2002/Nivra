@@ -1,4 +1,4 @@
-# Transfer only the requested file
+# Transfer the requested file
 
 - Use `file_transfer` with the exact item ID to download an original. For scans or comics, use the original or reader when no text is extractable.
 - Use `upload_transfer` with `target: "upload-book"` for Book imports. For Artifact or note attachment uploads up to 1 MiB, `upload_file` accepts base64; otherwise use `upload_transfer`. Pass the relevant `noteId` for an attachment.

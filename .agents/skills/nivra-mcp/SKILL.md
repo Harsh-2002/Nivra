@@ -1,6 +1,7 @@
 ---
 name: nivra-mcp
-description: Use Nivra MCP to find or edit workspace content, recall saved context, read Books, author private Pages, transfer files, or connect OpenCode over OAuth.
+description: Finds and edits private Nivra content over MCP. Use when someone asks to connect to Nivra, find notes or saved context, read Books, author private HTML Pages, or transfer files.
+compatibility: Requires access to the user's Nivra MCP tools. Direct connections require MCP 2026-07-28.
 ---
 
 # Nivra MCP
@@ -17,7 +18,7 @@ Use the user's configured instance and verify `get_instance.mcpUrl` if the desti
 
 ## Make a Page
 
-Use a note for plain prose. For a diagram, dashboard, or interactive deliverable, read `nivra://guides/pages` if resources are available. Lead with the takeaway, use readable headings, and keep diagrams visible at 320px. Use one self-contained HTML file (≤1 MiB) with inline assets, no network or storage, and only approved data. Check for overflow, visible focus, touch and keyboard use, and both themes.
+Use a note for plain prose. For a diagram, dashboard, or interactive deliverable, read `nivra://guides/pages` or the bundled [Page authoring guide](references/pages.md) if the client does not expose resources. Keep the Page self-contained, fit the content to mobile and desktop, and verify interactions before returning the private URL.
 
 Create with `create_page`. For edits, use `get_page` (`includeSource: true` only when needed), then `update_page` with its revision. Return the private URL. Publishing and permanent deletion belong to the owner in the browser.
 
