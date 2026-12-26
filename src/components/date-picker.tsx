@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDate, localDate, validDate } from "@/lib/dates";
 import { Button } from "./ui/button";
@@ -11,12 +11,14 @@ export function DatePicker({
   disabled = false,
   label = "Due date",
   allowClear = true,
+  modal = false,
 }: {
   value: string | null;
   onChange: (date: string | null) => void;
   disabled?: boolean;
   label?: string;
   allowClear?: boolean;
+  modal?: boolean;
 }) {
   const dateAt = (year: number, month: number, day: number) => {
     const date = new Date(0);
@@ -25,11 +27,23 @@ export function DatePicker({
     return date;
   };
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [month, setMonth] = useState(
     () => new Date(`${value || localDate()}T12:00:00`),
   );
   const [draft, setDraft] = useState(value || "");
   const [error, setError] = useState("");
+  useLayoutEffect(() => {
+    if (!modal || !open) return;
+    const background = trigger.current?.closest<HTMLElement>(
+      ".bn-scroll-container",
+    );
+    if (!background || background.inert) return;
+    background.inert = true;
+    return () => {
+      background.inert = false;
+    };
+  }, [modal, open]);
   const first = dateAt(month.getFullYear(), month.getMonth(), 1);
   const count = dateAt(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const choose = (day: string | null) => {
@@ -41,6 +55,7 @@ export function DatePicker({
     setMonth(dateAt(month.getFullYear(), month.getMonth() + direction, 1));
   return (
     <Popover
+      modal={modal}
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
@@ -53,6 +68,7 @@ export function DatePicker({
     >
       <PopoverTrigger asChild>
         <Button
+          ref={trigger}
           type="button"
           variant="outline"
           disabled={disabled}
@@ -70,6 +86,7 @@ export function DatePicker({
         collisionPadding={12}
         className="date-picker-popover"
         aria-label={`Choose ${label.toLowerCase()}`}
+        aria-modal={modal || undefined}
       >
         <div className="calendar-heading">
           <Button

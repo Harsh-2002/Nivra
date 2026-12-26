@@ -741,6 +741,7 @@ export function CalendarPanel({
             </Button>
             <DatePicker
               label="Go to date"
+              modal
               value={route.date}
               onChange={(date) => date && navigate({ date })}
             />
