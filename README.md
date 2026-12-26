@@ -16,11 +16,11 @@ Nivra brings notes, journals, tasks, bookmarks and files into one quiet workspac
 - **Plan:** dated and scheduled tasks, checklists, recurrence, Kanban boards, calendar events, and push reminders.
 - **Read and collect:** bookmarks with link previews and reading state; searchable artifacts with background OCR and thumbnails.
 - **Books:** read PDF, EPUB, Markdown, text, HTML, DOCX and CBZ in a private library with progress, highlights and notes.
-- **Pages:** paste or drop self-contained HTML to make a private interactive page. Publish a saved revision only when you want to share it.
+- **Pages:** make a private interactive page from self-contained HTML. Compatible browser uploads also keep the original in Artifacts. Only the owner can publish a saved Page revision.
 - **Capture:** save through Quick, or review shared links and passages through the supported PWA share menu and browser bookmarklet.
 - **Collect responses:** build and publish forms with text, choices, amounts and file uploads; review versioned responses, summaries and CSV/JSON exports.
 - **Organize and find:** optional smart tagging uses your existing tags and examples you approve. Review suggestions by default, or opt into automatic tagging, where recurring topics can become reusable tags. Optional semantic search finds related content by meaning alongside keyword search, including extracted document and OCR text.
-- **Connect:** MCP at `/mcp`, with API keys or OAuth, read-only or read/write access, and exact counts alongside paginated tools.
+- **Connect:** [MCP](docs/mcp.md) at `/mcp` requires protocol `2026-07-28`. Use OAuth or an API key with read-only or read/write access.
 - **Keep it yours:** one owner, passkey or password login, optional TOTP, encryption at rest and encrypted backups. Use the browser or install the PWA. Editing requires a connection.
 
 Smart tagging and semantic search are currently in preview on `main`.
@@ -31,7 +31,7 @@ See [architecture](docs/architecture.md#writing-journals-and-linked-tasks) for w
 
 ## Get started with Docker
 
-The command below is for the updated image after release. Until then, use a [source build](CONTRIBUTING.md).
+Run the published image with Docker. For unreleased changes, use a [source build](CONTRIBUTING.md).
 
 ```sh
 docker run -d --name nivra \

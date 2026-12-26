@@ -17,7 +17,7 @@ Use the user's configured instance and verify `get_instance.mcpUrl` if the desti
 
 ## Make a Page
 
-Use a note for plain prose. For a diagram, dashboard, or interactive deliverable, load `nivra://guides/pages` only when authoring. Use one self-contained HTML file (≤1 MiB) with inline assets, no network or storage, and only the approved data needed for the task. Keep core content usable on phones; verify the layout, keyboard and touch interactions, and both themes.
+Use a note for plain prose. For a diagram, dashboard, or interactive deliverable, read `nivra://guides/pages` if resources are available. Lead with the takeaway, use readable headings, and keep diagrams visible at 320px. Use one self-contained HTML file (≤1 MiB) with inline assets, no network or storage, and only approved data. Check for overflow, visible focus, touch and keyboard use, and both themes.
 
 Create with `create_page`. For edits, use `get_page` (`includeSource: true` only when needed), then `update_page` with its revision. Return the private URL. Publishing and permanent deletion belong to the owner in the browser.
 

@@ -38,7 +38,7 @@ The smoke check uses disposable volumes and loopback ports to verify onboarding,
 
 ## HTTP API
 
-The versioned content API is at `/api/v1`; readiness is at `/health`. The [OpenAPI contract](docs/openapi.json) is maintained in this repository and is not served by the instance. Browser sessions and bearer API keys use the same content services as MCP. Create a Read or Read & write key in **Settings → API & MCP**; OAuth stays at `/mcp`.
+The versioned content API is at `/api/v1`; readiness is at `/health`. The [OpenAPI contract](docs/openapi.json) is maintained in this repository and is not served by the instance. Browser sessions and bearer API keys use the same content services as [MCP](docs/mcp.md). Create a Read or Read & write key in **Settings → API & MCP**; OAuth stays at `/mcp`, which requires MCP `2026-07-28`.
 
 ```sh
 curl -H 'Authorization: Bearer YOUR_API_KEY' 'http://localhost:3000/api/v1/notes?limit=20'

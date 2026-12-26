@@ -47,7 +47,7 @@ A private shelf for pasted text, screenshots, documents and media. Upload, paste
 
 ## Pages
 
-Pages is a separate workspace section for websites, diagrams and interactive tools built from a single self-contained HTML file. Owners can paste or upload HTML, edit it on one screen, and switch to a private draft preview before saving. A workspace HTML upload keeps the original downloadable in Artifacts and opens supported HTML as a private Page. Books can still keep HTML specifically as a sanitized reading document. Authorized MCP agents can create and update a page at its current revision. The private link opens a large in-workspace viewer; phone and tablet preview widths and full screen remain available.
+Pages is a separate workspace section for websites, diagrams and interactive tools built from a single self-contained HTML file. Owners can paste or upload HTML, edit it on one screen, and switch to a private draft preview before saving. A browser HTML upload keeps the original downloadable in Artifacts and creates a private Page when supported. Books can still keep HTML specifically as a sanitized reading document. Authorized MCP agents can create and update private Pages at the current revision. An explicit agent Artifact upload saves only the original. The private link opens a large in-workspace viewer; phone and tablet preview widths and full screen remain available.
 
 The owner can publish a saved revision through a separate public link and revoke it later. Subsequent edits stay private until the owner updates the public page. Pages are not hosted applications: they have no backend, workspace API access or offline execution.
 
