@@ -20,7 +20,7 @@ const handler = createMcpHandler(
       requestOrigin(requestInfo),
     );
   },
-  { legacy: "stateless", maxRequestBodySize: 4 * 1024 * 1024 },
+  { legacy: "reject", maxRequestBodySize: 4 * 1024 * 1024 },
 );
 export async function POST(request: Request) {
   return withAgent(request, async (principal) => {

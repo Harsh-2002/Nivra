@@ -12,7 +12,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  ChevronDown,
   ClipboardPaste,
   Copy,
   Download,
@@ -28,14 +27,16 @@ import {
   X,
 } from "lucide-react";
 import { notify } from "@/lib/feedback";
-import { ApiError, api } from "@/lib/client";
+import { api } from "@/lib/client";
 import {
   fromClipboard,
   fromTransfer,
+  uploadArtifactFile,
+  uploadConfirmationUnknown,
+  type ArtifactUpload,
   type Dropped,
 } from "@/lib/artifacts-client";
-import { isPageFile, uploadPageFile } from "@/lib/page-uploads";
-import { pagePath, type PageSummary } from "@/lib/pages";
+import { isHtmlDocument, pagePath, type PageSummary } from "@/lib/pages";
 import { sectionCache } from "@/lib/section-cache";
 import type { Artifact, ArtifactDetail, Page } from "@/lib/types";
 import { Button } from "./ui/button";
@@ -102,11 +103,9 @@ type Job = {
   id: string;
   label: string;
   error?: string;
-  checkPages?: boolean;
-} & (
-  | { destination: "artifact"; source: Dropped }
-  | { destination: "page"; source: File }
-);
+  checkSaved?: boolean;
+  source: Dropped;
+};
 const listKey = (kind: Kind) => `artifacts:list:${kind}`;
 const params = (query: string, kind: Kind, summary = false) =>
   new URLSearchParams({
@@ -166,7 +165,6 @@ export function ArtifactsPanel({
   const [savedPages, setSavedPages] = useState<PageSummary[]>([]);
   const chain = useRef(Promise.resolve());
   const fileInput = useRef<HTMLInputElement>(null);
-  const artifactFileInput = useRef<HTMLInputElement>(null);
   const addTextButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const viewerTrigger = useRef<HTMLElement | null>(null);
@@ -252,57 +250,48 @@ export function ArtifactsPanel({
   const invalidate = () => sectionCache.clear("artifacts:list:", "overview");
 
   async function send(source: Dropped) {
-    if (typeof source === "string")
-      return api<Artifact>("artifacts", {
-        method: "POST",
-        body: JSON.stringify({ text: source }),
-      });
-    const form = new FormData();
-    form.set("file", source);
-    return api<Artifact>("artifacts", { method: "POST", body: form });
+    if (typeof source !== "string") return uploadArtifactFile(source);
+    if (isHtmlDocument(source))
+      return uploadArtifactFile(
+        new File([source], "Pasted HTML.html", { type: "text/html" }),
+      );
+    return api<ArtifactUpload>("artifacts", {
+      method: "POST",
+      body: JSON.stringify({ text: source }),
+    });
   }
-  function save(sources: Dropped[], keepAsArtifact = false) {
+  function save(sources: Dropped[]) {
     for (const source of sources) {
-      const details = {
+      const job: Job = {
         id: crypto.randomUUID(),
         label: typeof source === "string" ? "Text" : source.name || "File",
+        source,
       };
-      const job: Job =
-        !keepAsArtifact && typeof source !== "string" && isPageFile(source)
-          ? { ...details, destination: "page", source }
-          : { ...details, destination: "artifact", source };
       setJobs((list) => [...list, job]);
       chain.current = chain.current.then(() => run(job));
     }
   }
   async function run(job: Job) {
     try {
-      if (job.destination === "page") {
-        const page = await uploadPageFile(job.source);
-        setSavedPages((list) => [...list, page]);
-        setJobs((list) => list.filter((entry) => entry.id !== job.id));
-        return;
-      }
-      const saved = await send(job.source);
+      const { page, pageError, ...saved } = await send(job.source);
       invalidate();
       setJobs((list) => list.filter((entry) => entry.id !== job.id));
       if (kind === "all" || kind === saved.kind)
         setItems((list) => merge(list, [saved]));
       void refreshSummary();
-      setNotice(`Saved ${job.label}.`);
-      setTimeout(() => setNotice(""), 3500);
+      if (page) setSavedPages((list) => [...list, page]);
+      if (pageError)
+        notify.error(`Saved ${saved.name} to Artifacts. ${pageError}`);
+      else if (!page) {
+        setNotice(`Saved ${job.label}.`);
+        setTimeout(() => setNotice(""), 3500);
+      }
     } catch (e) {
-      const checkPages =
-        job.destination === "page" &&
-        e instanceof ApiError &&
-        (e.status === 0 ||
-          e.status === 408 ||
-          e.status >= 500 ||
-          e.code === "invalid-response");
+      const checkSaved = uploadConfirmationUnknown(e);
       setJobs((list) =>
         list.map((entry) =>
           entry.id === job.id
-            ? { ...entry, error: (e as Error).message, checkPages }
+            ? { ...entry, error: (e as Error).message, checkSaved }
             : entry,
         ),
       );
@@ -471,44 +460,18 @@ export function ArtifactsPanel({
             aria-label="Add files or text"
           >
             <p>
-              Drop files here or paste with <kbd>{shortcut}</kbd>. HTML files
-              save to Pages.
+              Drop files here or paste with <kbd>{shortcut}</kbd>. HTML
+              documents also open in Pages.
             </p>
             <div className="artifact-drop-actions">
               <Button variant="outline" onClick={() => void pasteButton()}>
                 <ClipboardPaste size={15} />
                 Paste
               </Button>
-              <div className="flex grow">
-                <Button
-                  variant="default"
-                  className="rounded-e-none"
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Upload size={15} />
-                  Upload
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-11 flex-none! rounded-s-none"
-                      aria-label="Upload options"
-                    >
-                      <ChevronDown size={15} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      className="min-h-11"
-                      onSelect={() => artifactFileInput.current?.click()}
-                    >
-                      Keep HTML as artifact
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
+              <Button onClick={() => fileInput.current?.click()}>
+                <Upload size={15} />
+                Upload
+              </Button>
               <Button
                 ref={addTextButton}
                 variant="outline"
@@ -528,23 +491,12 @@ export function ArtifactsPanel({
                 e.target.value = "";
               }}
             />
-            <input
-              ref={artifactFileInput}
-              type="file"
-              accept=".html,.htm,.xhtml,text/html,application/xhtml+xml"
-              multiple
-              hidden
-              onChange={(e) => {
-                save([...(e.target.files ?? [])], true);
-                e.target.value = "";
-              }}
-            />
           </div>
           <div role="status">
             {savedPages.length > 0 && (
               <div className="mt-3 flex items-start justify-between gap-2 text-sm text-muted-foreground">
                 <div className="min-w-0">
-                  <p>Saved to private Pages:</p>
+                  <p>Saved to Artifacts and private Pages:</p>
                   <ul className="flex flex-wrap gap-x-3 gap-y-1">
                     {savedPages.map((page) => (
                       <li key={page.id} className="min-w-0">
@@ -612,31 +564,13 @@ export function ArtifactsPanel({
                   )}
                   <span>{job.label}</span>
                   <em role={job.error ? "alert" : undefined}>
-                    {job.checkPages ? (
-                      <>
-                        Couldn’t confirm the Page was saved. Check{" "}
-                        <a
-                          href="/pages"
-                          target="_blank"
-                          rel="noopener"
-                          className="text-foreground underline underline-offset-4"
-                        >
-                          Pages
-                          <span className="sr-only"> (opens in a new tab)</span>
-                        </a>{" "}
-                        before uploading it again.
-                      </>
-                    ) : job.error ? (
-                      job.error
-                    ) : job.destination === "page" ? (
-                      "Saving to Pages…"
-                    ) : (
-                      "Saving…"
-                    )}
+                    {job.checkSaved
+                      ? "Couldn’t confirm the save. Check Artifacts and Pages before trying again."
+                      : job.error || "Saving…"}
                   </em>
                   {job.error && (
                     <>
-                      {!job.checkPages && (
+                      {!job.checkSaved && (
                         <Button
                           size="sm"
                           variant="ghost"

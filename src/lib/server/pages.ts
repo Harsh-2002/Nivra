@@ -176,6 +176,49 @@ export function frameResponse(request: Request | undefined, html: string) {
   );
 }
 
+export function createPrivatePage(
+  ownerId: string,
+  origin: string,
+  input: unknown,
+) {
+  const values = createPageInput.parse(input);
+  const now = Date.now();
+  return db().transaction(
+    (tx) => {
+      if (
+        values.readerMetadata &&
+        tx
+          .select({ id: pages.id })
+          .from(pages)
+          .where(
+            and(
+              eq(pages.ownerId, ownerId),
+              sql`${pages.readerMetadata} IS NOT NULL`,
+              sql`json_extract(${pages.readerMetadata}, '$.sourceId') = ${values.readerMetadata.sourceId}`,
+            ),
+          )
+          .get()
+      )
+        throw new HttpError(409, "This Reader Page has already been imported.");
+
+      const page = tx
+        .insert(pages)
+        .values({
+          ...values,
+          id: randomUUID(),
+          ownerId,
+          createdAt: values.readerMetadata?.createdAt ?? now,
+          updatedAt: values.readerMetadata?.updatedAt ?? now,
+        })
+        .returning(fields)
+        .get();
+      completionEvent(ownerId, "content", page.id, "pages");
+      return withUrl(page, origin);
+    },
+    { behavior: "immediate" },
+  );
+}
+
 export function executePages(command: ContentCommand): ContentResult {
   const { input, method, origin, ownerId, path, query, transport } = command;
   const [, rawId, action] = path;
@@ -220,47 +263,8 @@ export function executePages(command: ContentCommand): ContentResult {
       },
     };
   }
-  if (!rawId && method === "POST") {
-    const values = createPageInput.parse(input);
-    const now = Date.now();
-    return database.transaction(
-      (tx) => {
-        if (
-          values.readerMetadata &&
-          tx
-            .select({ id: pages.id })
-            .from(pages)
-            .where(
-              and(
-                owner,
-                sql`${pages.readerMetadata} IS NOT NULL`,
-                sql`json_extract(${pages.readerMetadata}, '$.sourceId') = ${values.readerMetadata.sourceId}`,
-              ),
-            )
-            .get()
-        ) {
-          throw new HttpError(
-            409,
-            "This Reader Page has already been imported.",
-          );
-        }
-        const page = tx
-          .insert(pages)
-          .values({
-            ...values,
-            id: randomUUID(),
-            ownerId,
-            createdAt: values.readerMetadata?.createdAt ?? now,
-            updatedAt: values.readerMetadata?.updatedAt ?? now,
-          })
-          .returning(fields)
-          .get();
-        completionEvent(ownerId, "content", page.id, "pages");
-        return { status: 201, data: withUrl(page, origin) };
-      },
-      { behavior: "immediate" },
-    );
-  }
+  if (!rawId && method === "POST")
+    return { status: 201, data: createPrivatePage(ownerId, origin, input) };
   const id = idSchema.parse(rawId);
   const target = and(owner, eq(pages.id, id));
   const publicationTarget = eq(pagePublications.pageId, id);

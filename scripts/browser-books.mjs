@@ -22,8 +22,7 @@ const owner = await request.newContext({
 });
 let browser;
 let item;
-let pageFromUpload;
-let artifact;
+const uploads = [];
 try {
   const status = await owner.get("/api/v1/status");
   assert.equal(status.status(), 200);
@@ -61,23 +60,27 @@ try {
         "<!doctype html><h1>Private page from a library upload</h1>",
       ),
     });
-  await page.getByText("Destination: Pages", { exact: true }).waitFor();
+  await page
+    .getByText("Destination: Pages and Artifacts", { exact: true })
+    .waitFor();
   const [routed] = await Promise.all([
     page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === "/api/v1/pages" &&
+        new URL(response.url()).pathname === "/api/v1/artifacts" &&
         response.request().method() === "POST",
     ),
     page.getByRole("button", { name: "Upload 1 file", exact: true }).click(),
   ]);
   assert.equal(routed.status(), 201);
-  pageFromUpload = await routed.json();
-  assert.match(pageFromUpload.url, /\/pages\?page=/);
+  const fromBooks = await routed.json();
+  uploads.push(fromBooks);
+  assert.match(fromBooks.page.url, /\/pages\?page=/);
+  assert.equal(fromBooks.name, `Page from Books ${suffix}.html`);
   assert.equal(
     (
       await (
         await owner.get(
-          `/api/v1/books?q=${encodeURIComponent(pageFromUpload.title)}`,
+          `/api/v1/books?q=${encodeURIComponent(fromBooks.page.title)}`,
         )
       ).json()
     ).total,
@@ -110,27 +113,48 @@ try {
   }
   await page.reload();
   await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}/artifacts`);
-  const artifactPicker = page
-    .getByRole("group", { name: "Add files or text" })
-    .locator('input[type="file"][accept]');
+  const uploadGroup = page.getByRole("group", { name: "Add files or text" });
+  const uploadButton = uploadGroup.getByRole("button", {
+    name: "Upload",
+    exact: true,
+  });
+  await uploadButton.waitFor();
+  assert.equal(await uploadGroup.locator('input[type="file"]').count(), 1);
+  assert.equal(
+    await uploadGroup.getByRole("button", { name: "Upload options" }).count(),
+    0,
+  );
+  assert.ok((await uploadButton.boundingBox()).height >= 44);
+  const [fileChooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    uploadButton.click(),
+  ]);
+  const html = "<!doctype html><h1>Download this original</h1>";
   const [kept] = await Promise.all([
     page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/api/v1/artifacts" &&
         response.request().method() === "POST",
     ),
-    artifactPicker.setInputFiles({
-      name: `Kept as artifact ${suffix}.html`,
-      mimeType: "text/html",
-      buffer: Buffer.from("<!doctype html><h1>Download this original</h1>"),
+    fileChooser.setFiles({
+      name: `HTML source ${suffix}.txt`,
+      mimeType: "text/plain",
+      buffer: Buffer.from(html),
     }),
   ]);
   assert.equal(kept.status(), 201);
-  artifact = await kept.json();
+  const artifact = await kept.json();
+  uploads.push(artifact);
+  assert.match(artifact.page.url, /\/pages\?page=/);
+  await page
+    .getByRole("link", { name: `HTML source ${suffix} (opens in a new tab)` })
+    .waitFor();
   const original = await owner.get(`/api/v1/artifacts/${artifact.id}/file`);
   assert.equal(original.status(), 200);
   assert.match(original.headers()["content-disposition"] ?? "", /^attachment/);
+  assert.equal(await original.text(), html);
   const guest = await browser.newContext();
   assert.equal(
     (await guest.request.get(`${base}/api/v1/books/${item.id}/file`)).status(),
@@ -151,16 +175,16 @@ try {
         ).status(),
         200,
       );
-    if (pageFromUpload)
-      assert.equal(
-        (
-          await owner.delete(`/api/v1/pages/${pageFromUpload.id}`, {
-            data: { revision: pageFromUpload.revision },
-          })
-        ).status(),
-        200,
-      );
-    if (artifact)
+    for (const artifact of uploads) {
+      if (artifact.page)
+        assert.equal(
+          (
+            await owner.delete(`/api/v1/pages/${artifact.page.id}`, {
+              data: { revision: artifact.page.revision },
+            })
+          ).status(),
+          200,
+        );
       assert.ok(
         (
           await owner.delete(`/api/v1/artifacts/${artifact.id}`, {
@@ -168,6 +192,7 @@ try {
           })
         ).ok(),
       );
+    }
   } finally {
     await browser?.close();
     await owner.dispose();

@@ -2,6 +2,26 @@ import { z } from "zod";
 import { readerBookMetadata } from "./books";
 
 export const maxPageBytes = 1024 * 1024;
+export const htmlFileExtension = /\.(?:html?|xhtml)$/i;
+
+export function isPageFile(file: { name: string; type: string }) {
+  return (
+    htmlFileExtension.test(file.name) ||
+    /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i.test(file.type)
+  );
+}
+
+export function htmlStart(source: string) {
+  return source
+    .slice(0, 8192)
+    .replace(/^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*/i, "");
+}
+
+export function isHtmlDocument(source: string) {
+  return /^(?:<!doctype\s+html\b|<(?:html|head|body)(?=[\s>]))/i.test(
+    htmlStart(source),
+  );
+}
 
 const title = z.string().trim().min(1).max(200);
 export const pageHtml = z
@@ -74,5 +94,7 @@ export function pagePath(id: string) {
   return `/pages?page=${encodeURIComponent(id)}`;
 }
 
-export const pageAuthoringGuide =
-  "Create one self-contained UTF-8 HTML document with inline CSS and JavaScript, inline SVG, or embedded data assets. Use a viewport meta tag and a fluid 320px-first layout. Do not hide core diagrams on mobile: scale SVGs with viewBox or put wide diagrams and tables in a labeled, keyboard-scrollable region with a visible pan hint. Provide accessible headings, visible keyboard focus, touch-sized controls, light and dark themes, and reduced-motion support. Check 320, 390, 768, and 1440px, verify interactions, and avoid page-wide horizontal overflow. Do not include credentials or rely on external resources, network calls, persistence, or a build step. Return the private Page URL to the user.";
+export const pageAuthoringGuide = `Lead with the takeaway. Use clear headings, readable type, generous spacing, one restrained accent, and labeled visuals that explain the content.
+Write one UTF-8 HTML file (≤1 MiB) with viewport metadata and inline CSS, JS, SVG, or data assets. Embed only the requested, approved data. No secrets, external requests, storage, or build step.
+Use a fluid 320px-first layout. Keep diagrams visible: scale SVGs with viewBox or put wide content in a labeled, focusable scroller with a pan hint. Use visible focus, 44px touch targets, sufficient contrast in both themes, and reduced motion.
+Check 320, 390, 768, and 1440px for overflow and test interactions with keyboard and touch. Report any checks you could not run. Return the private Page URL.`;

@@ -25,7 +25,11 @@ import {
 import { api } from "@/lib/client";
 import { useCompletion } from "@/lib/completion-client";
 import { formatDay } from "@/lib/dates";
-import { isPageFile, uploadPageFile } from "@/lib/page-uploads";
+import {
+  isPageUpload,
+  uploadArtifactFile,
+  uploadConfirmationUnknown,
+} from "@/lib/artifacts-client";
 import {
   createPageInput,
   maxPageBytes,
@@ -170,10 +174,22 @@ export function PagesPanel({
     try {
       for (const file of files) {
         try {
-          if (!isPageFile(file)) throw new Error("Choose an HTML file.");
-          created.push(await uploadPageFile(file));
+          if (!(await isPageUpload(file)))
+            throw new Error("Choose an HTML file.");
+          const saved = await uploadArtifactFile(file);
+          if (saved.page) created.push(saved.page);
+          else
+            failures.push(
+              `${file.name}: Original saved to Artifacts. ${saved.pageError ?? "No Page was created."}`,
+            );
         } catch (failure) {
-          failures.push(`${file.name}: ${(failure as Error).message}`);
+          failures.push(
+            `${file.name}: ${
+              uploadConfirmationUnknown(failure)
+                ? "Couldn’t confirm the save. Check Artifacts and Pages before trying again."
+                : (failure as Error).message
+            }`,
+          );
         }
       }
       if (created.length) {

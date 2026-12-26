@@ -142,10 +142,10 @@ test("new content APIs preserve owner, read/write, Trash, retry and file boundar
     return value as T;
   };
   const connect = async (key: string) => {
-    const client = new Client({
-      name: "Nivra foundations security test",
-      version: "1",
-    });
+    const client = new Client(
+      { name: "Nivra foundations security test", version: "1" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    );
     await contextual("MCP client initialization", () =>
       client.connect(
         new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
