@@ -53,6 +53,18 @@ test("MCP shares content while isolating agent credentials and account administr
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const icons = [
+    {
+      src: `${base}/icons/icon-192.png`,
+      mimeType: "image/png",
+      sizes: ["192x192"],
+    },
+    {
+      src: `${base}/icons/icon-512.png`,
+      mimeType: "image/png",
+      sizes: ["512x512"],
+    },
+  ];
   process.env.NIVRA_PUBLIC_URL = base;
   const browser = await import("../src/app/api/v1/[...path]/route");
   const authRoute = await import("../src/app/api/auth/[...all]/route");
@@ -515,6 +527,8 @@ test("MCP shares content while isolating agent credentials and account administr
       },
     );
     await t.test("SDK discovery and bounded content tools", async () => {
+      assert.equal(client.getProtocolEra(), "legacy");
+      assert.deepEqual(client.getServerVersion()?.icons, icons);
       const { tools } = await client.listTools();
       assert.ok(tools.some((x) => x.name === "create_note"));
       assert.ok(
@@ -533,7 +547,10 @@ test("MCP shares content while isolating agent credentials and account administr
         const modern = await connect(fullKey, "2026-07-28");
         assert.equal(modern.getProtocolEra(), "modern");
         assert.equal(modern.getNegotiatedProtocolVersion(), "2026-07-28");
-        const { tools } = await modern.listTools();
+        assert.deepEqual(modern.getServerVersion()?.icons, icons);
+        const { tools, cacheScope, ttlMs } = await modern.listTools();
+        assert.equal(cacheScope, "private");
+        assert.equal(ttlMs, 0);
         assert.ok(tools.some((tool) => tool.name === "get_note"));
         assert.ok(
           tools.every(
@@ -1476,49 +1493,60 @@ test("MCP shares content while isolating agent credentials and account administr
       },
     );
     await t.test(
-      "legacy Streamable HTTP clients initialize and list tools without a session",
-      async () => {
-        const headers = {
-          authorization: `Bearer ${fullKey}`,
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-          "MCP-Protocol-Version": "2025-11-25",
-        };
-        const invoke = (body: unknown) =>
-          fetch(`${base}/mcp`, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(body),
+      "legacy Streamable HTTP revisions negotiate and call tools without a session",
+      async (t) => {
+        for (const protocolVersion of [
+          "2025-03-26",
+          "2025-06-18",
+          "2025-11-25",
+        ]) {
+          await t.test(protocolVersion, async () => {
+            const invoke = (body: unknown) =>
+              fetch(`${base}/mcp`, {
+                method: "POST",
+                headers: {
+                  authorization: `Bearer ${fullKey}`,
+                  "content-type": "application/json",
+                  accept: "application/json, text/event-stream",
+                  "MCP-Protocol-Version": protocolVersion,
+                },
+                body: JSON.stringify(body),
+              });
+            const initialized = await invoke({
+              jsonrpc: "2.0",
+              id: 71,
+              method: "initialize",
+              params: {
+                protocolVersion,
+                capabilities: {},
+                clientInfo: { name: "Legacy test", version: "1" },
+              },
+            });
+            const init = await initialized.text();
+            assert.equal(initialized.status, 200, init);
+            assert.equal(initialized.headers.get("Mcp-Session-Id"), null);
+            assert.match(
+              init,
+              new RegExp(`"protocolVersion"\\s*:\\s*"${protocolVersion}"`),
+            );
+            const listed = await invoke({
+              jsonrpc: "2.0",
+              id: 72,
+              method: "tools/list",
+              params: {},
+            });
+            assert.equal(listed.status, 200);
+            assert.match(await listed.text(), /create_note/);
+            const result = await invoke({
+              jsonrpc: "2.0",
+              id: 73,
+              method: "tools/call",
+              params: { name: "get_instance", arguments: {} },
+            });
+            assert.equal(result.status, 200);
+            assert.match(await result.text(), /"type"\s*:\s*"text"/);
           });
-        const initialized = await invoke({
-          jsonrpc: "2.0",
-          id: 71,
-          method: "initialize",
-          params: {
-            protocolVersion: "2025-11-25",
-            capabilities: {},
-            clientInfo: { name: "Legacy test", version: "1" },
-          },
-        });
-        assert.equal(initialized.status, 200, await initialized.clone().text());
-        assert.equal(initialized.headers.get("Mcp-Session-Id"), null);
-        assert.match(await initialized.text(), /2025-11-25/);
-        const listed = await invoke({
-          jsonrpc: "2.0",
-          id: 72,
-          method: "tools/list",
-          params: {},
-        });
-        assert.equal(listed.status, 200);
-        assert.match(await listed.text(), /create_note/);
-        const result = await invoke({
-          jsonrpc: "2.0",
-          id: 73,
-          method: "tools/call",
-          params: { name: "get_instance", arguments: {} },
-        });
-        assert.equal(result.status, 200);
-        assert.match(await result.text(), /"type"\s*:\s*"text"/);
+        }
       },
     );
     let note: import("../src/lib/types").Note,
@@ -2517,6 +2545,11 @@ test("MCP shares content while isolating agent credentials and account administr
         const oauth = await connect(token.access_token);
         const oauthCatalog = (await oauth.listTools()).tools;
         assert.deepEqual(oauthCatalog, (await contentReader.listTools()).tools);
+        const modernOAuth = await connect(token.access_token, "2026-07-28");
+        assert.deepEqual(
+          (await modernOAuth.listTools()).tools.map(({ name }) => name),
+          oauthCatalog.map(({ name }) => name),
+        );
         assert.ok(oauthCatalog.some(({ name }) => name === "read_book"));
         assert.ok(oauthCatalog.some(({ name }) => name === "get_page"));
         assert.ok(
