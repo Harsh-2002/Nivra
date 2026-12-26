@@ -4,11 +4,11 @@ import { Bell, Loader2 } from "lucide-react";
 import {
   canUseDeviceNotifications,
   deviceNotificationsEnabled,
-  enableDeviceNotifications,
   notificationError,
   notificationPromptKey,
   notificationUpdate,
   rememberNotificationChoice,
+  useNotificationPreparation,
 } from "@/lib/push-notifications";
 import { Button } from "./ui/button";
 
@@ -16,6 +16,7 @@ export function NotificationSetup() {
   const [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const preparation = useNotificationPreparation(visible);
   useEffect(() => {
     let active = true;
     const check = async () => {
@@ -59,23 +60,32 @@ export function NotificationSetup() {
           Not now
         </Button>
         <Button
-          disabled={busy}
+          disabled={busy || (!preparation.enable && !preparation.error)}
           onClick={() => {
+            if (!preparation.enable) {
+              preparation.retry();
+              return;
+            }
             setBusy(true);
             setError("");
-            void enableDeviceNotifications()
+            void preparation
+              .enable()
               .then(() => setVisible(false))
               .catch((error) => setError(notificationError(error)))
               .finally(() => setBusy(false));
           }}
         >
           {busy && <Loader2 size={16} className="animate-spin" />}
-          Enable notifications
+          {preparation.error
+            ? "Retry setup"
+            : preparation.enable
+              ? "Enable notifications"
+              : "Preparing…"}
         </Button>
       </div>
-      {error && (
+      {(error || preparation.error) && (
         <p className="form-error" role="alert">
-          {error}
+          {error || preparation.error}
         </p>
       )}
     </section>

@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import { api } from "./client";
 
 export const notificationPromptKey = "nivra-notification-prompt";
@@ -43,40 +44,118 @@ export async function deviceNotificationsEnabled() {
   return state.hashes.some((value) => value.hash === hash);
 }
 
-export async function enableDeviceNotifications() {
-  const permission =
-    Notification.permission === "granted"
-      ? "granted"
-      : await Notification.requestPermission();
-  if (permission !== "granted")
-    throw Error(
-      permission === "denied"
-        ? "Notifications are blocked. Allow them in your browser’s site settings, then try again."
-        : "Notification permission was not granted.",
+const blocked =
+  "Notifications are blocked. Allow them in your browser’s site settings, then try again.";
+
+function notificationsBlocked() {
+  return Notification.permission === "denied";
+}
+
+async function pushRegistration() {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      (async () => {
+        await navigator.serviceWorker.register(
+          process.env.NODE_ENV === "production"
+            ? "/sw.js"
+            : "/sw.js?development=1",
+        );
+        return navigator.serviceWorker.ready;
+      })(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Worker timeout")), 10000);
+      }),
+    ]);
+  } catch {
+    throw new Error(
+      "Nivra’s notification worker couldn’t start. Reload this page and try again.",
     );
-  await navigator.serviceWorker.register(
-    process.env.NODE_ENV === "production" ? "/sw.js" : "/sw.js?development=1",
-  );
-  const registration = await navigator.serviceWorker.ready;
-  const { publicKey } = await api<{ publicKey: string }>(
-    "calendar/subscriptions",
-  );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function prepareDeviceNotifications() {
+  const [registration, { publicKey }] = await Promise.all([
+    pushRegistration(),
+    api<{ publicKey: string }>("calendar/subscriptions", {
+      signal: AbortSignal.timeout(10000),
+    }).catch((error) => {
+      if (error instanceof DOMException && error.name === "TimeoutError")
+        throw new Error(
+          "Nivra didn’t respond. Check your connection and try again.",
+        );
+      throw error;
+    }),
+  ]);
   const decoded = atob(publicKey.replace(/-/g, "+").replace(/_/g, "/"));
   const key = Uint8Array.from(decoded, (char) => char.charCodeAt(0));
-  const subscription = await registration.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: key,
-  });
-  try {
+
+  return async () => {
+    if (notificationsBlocked()) throw new Error(blocked);
+    let subscription: PushSubscription;
+    try {
+      // Let subscribe request permission directly from the user's click.
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: key,
+      });
+    } catch (error) {
+      const cause = error as { name?: string; message?: string } | null;
+      if (cause?.name === "NotAllowedError") {
+        throw new Error(
+          notificationsBlocked()
+            ? blocked
+            : "Notification permission wasn’t granted. You can try again.",
+        );
+      }
+      if (
+        cause?.name === "AbortError" ||
+        /push service/i.test(cause?.message ?? "")
+      ) {
+        throw new Error(
+          "Your browser’s push service is unavailable. Check that push messaging is enabled in your browser and allowed on your network, then try again.",
+        );
+      }
+      throw error;
+    }
     await api("calendar/subscriptions", {
       method: "POST",
       body: JSON.stringify(subscription.toJSON()),
     });
-  } catch (error) {
-    await subscription.unsubscribe();
-    throw error;
-  }
-  rememberNotificationChoice("enabled");
+    rememberNotificationChoice("enabled");
+  };
+}
+
+export function useNotificationPreparation(needed: boolean) {
+  const [attempt, setAttempt] = useState(0);
+  const [preparation, setPreparation] = useState<{
+    enable?: () => Promise<void>;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!needed) return;
+    let active = true;
+    void prepareDeviceNotifications().then(
+      (enable) => {
+        if (active) setPreparation({ enable });
+      },
+      (error) => {
+        if (active) setPreparation({ error: notificationError(error) });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [needed, attempt]);
+  return {
+    ...preparation,
+    retry: () => {
+      setPreparation(undefined);
+      setAttempt((value) => value + 1);
+    },
+  };
 }
 
 export async function disableDeviceNotifications() {
@@ -93,10 +172,7 @@ export async function disableDeviceNotifications() {
 }
 
 export function notificationError(error: unknown) {
-  const value = error as { name?: string; message?: string } | null;
-  const message =
-    value?.message ?? "Notifications could not be enabled. Try again.";
-  return value?.name === "AbortError" || /push service/i.test(message)
-    ? "Your browser could not connect to its notification service. Check its push settings or try another browser."
-    : message;
+  return error instanceof Error
+    ? error.message
+    : "Notifications could not be set up. Try again.";
 }

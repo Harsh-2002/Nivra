@@ -5,10 +5,10 @@ import { api } from "@/lib/client";
 import {
   canUseDeviceNotifications,
   deviceNotificationsEnabled,
-  enableDeviceNotifications,
   disableDeviceNotifications,
   notificationError,
   notificationUpdate,
+  useNotificationPreparation,
 } from "@/lib/push-notifications";
 import { Button } from "./ui/button";
 
@@ -19,6 +19,7 @@ export function DeviceNotifications() {
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [status, setStatus] = useState("");
+  const preparation = useNotificationPreparation(supported && !enabled);
   useEffect(() => {
     let active = true;
     const check = async () => {
@@ -41,12 +42,16 @@ export function DeviceNotifications() {
     };
   }, []);
   async function toggle() {
+    const action = enabled ? disableDeviceNotifications : preparation.enable;
+    if (!action) {
+      preparation.retry();
+      return;
+    }
     setBusy(true);
     setError("");
     setStatus("");
     try {
-      if (enabled) await disableDeviceNotifications();
-      else await enableDeviceNotifications();
+      await action();
       setEnabled(!enabled);
     } catch (error) {
       setError(notificationError(error));
@@ -70,11 +75,21 @@ export function DeviceNotifications() {
         <div className="device-notification-actions">
           <Button
             variant="outline"
-            disabled={loading || busy}
+            disabled={
+              loading ||
+              busy ||
+              (!enabled && !preparation.enable && !preparation.error)
+            }
             onClick={() => void toggle()}
           >
             {busy && <Loader2 size={14} className="animate-spin" />}
-            {enabled ? "Disable on this device" : "Enable on this device"}
+            {enabled
+              ? "Disable on this device"
+              : preparation.error
+                ? "Retry setup"
+                : preparation.enable
+                  ? "Enable on this device"
+                  : "Preparing…"}
           </Button>
           {enabled && (
             <Button
@@ -96,9 +111,9 @@ export function DeviceNotifications() {
         </div>
       )}
       {status && <p role="status">{status}</p>}
-      {error && (
+      {(error || (!enabled && preparation.error)) && (
         <p className="form-error" role="alert">
-          {error}
+          {error || preparation.error}
         </p>
       )}
     </section>

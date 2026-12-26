@@ -95,7 +95,7 @@ After account, recovery and system configuration, onboarding offers optional tag
 
 Calendar integrates planned and due task dates, daily journals, standalone events and schedules linked to saved content. Month, Week, Day and Year views retain date and view in the URL. Timed events use persistent IANA timezones; all-day dates remain stable. Recurrence supports editing one occurrence, following occurrences or the series. Reminders are listed in Calendar, with optional per-device Web Push over HTTPS. External calendar sync and drag-to-reschedule are deferred.
 
-Device notifications are managed in Settings → Account, with an optional setup offer after first sign-in. Calendar keeps task and event scheduling controls without a notification bell or device settings panel.
+Device notifications are managed in Settings → Account, with an optional setup offer after first sign-in. Nivra prepares the service worker and server key before the owner chooses to enable push. Delivery depends on a browser that supports Web Push, notification permission, and access to the device’s push service. On iPhone and iPad, open the installed Home Screen app to enable push. Calendar keeps task and event scheduling controls without a notification bell or device settings panel.
 
 ## Task boards
 
