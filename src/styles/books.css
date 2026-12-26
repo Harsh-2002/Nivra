@@ -5,10 +5,6 @@
   scrollbar-width: none;
 }
 
-.books-panel .books-content {
-  max-width: 1160px;
-}
-
 .books-content[hidden] {
   display: none;
 }

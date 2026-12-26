@@ -303,7 +303,7 @@ Pages opens with title search, a list of saved pages, and upload and creation ac
 
 ### Books
 
-Treat the catalog as a quiet library and the reader as a separate reading surface. Keep upload, search, filters, and resume links in the library. In the reader, favor a comfortable line length and phone-width reflow, with visible return, progress, reading controls, and annotation feedback. Use Nivra’s existing light and dark surfaces; preserve original files when the reading renderer must simplify their formatting.
+Treat the catalog as a quiet library and the reader as a separate reading surface. The catalog uses the shared full-width section layout and gutters for its heading, controls, and results. Keep upload, search, filters, and resume links in the library. In the reader, favor a comfortable line length and phone-width reflow, with visible return, progress, reading controls, and annotation feedback. Use Nivra’s existing light and dark surfaces; preserve original files when the reading renderer must simplify their formatting.
 
 ### Search
 
