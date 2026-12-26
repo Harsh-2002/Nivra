@@ -101,15 +101,12 @@ test("passkey-first setup keeps cancelled and unverified accounts uncreated, pre
     );
     const weak = await begin();
     const weakOptions = await options(weak.context);
-    assert.equal(
-      (
-        await call("/api/auth/passkey/verify-registration", {
-          response: authenticator().registration(weakOptions.challenge, false),
-          createSession: true,
-        })
-      ).status,
-      401,
-    );
+    const rejected = await call("/api/auth/passkey/verify-registration", {
+      response: authenticator().registration(weakOptions.challenge, false),
+      createSession: true,
+    });
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).code, "FAILED_TO_VERIFY_REGISTRATION");
     assert.equal(
       (sqlite().prepare("SELECT count(*) n FROM user").get() as { n: number })
         .n,
