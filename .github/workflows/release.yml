@@ -9,6 +9,10 @@ on:
         description: "Existing date tag (vYYYY.MM.DD); retry the same verified release"
         required: true
         type: string
+      reissue:
+        description: "Update today's published tag and release after all checks pass"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -16,6 +20,7 @@ concurrency:
   cancel-in-progress: false
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  REISSUE: ${{ inputs.reissue || false }}
   DOCKER_BUILD_RECORD_UPLOAD: "false"
 jobs:
   gate:
@@ -29,6 +34,7 @@ jobs:
       sha: ${{ steps.gate.outputs.sha }}
       version: ${{ steps.gate.outputs.version }}
       image: ${{ steps.gate.outputs.image }}
+      tag_object: ${{ steps.gate.outputs.tag_object }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -147,6 +153,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.gate.outputs.image }}
+          RELEASE_SHA: ${{ needs.gate.outputs.sha }}
+          RELEASE_TAG_OBJECT: ${{ needs.gate.outputs.tag_object }}
         run: |
           node scripts/release.mjs gate
           amd64=$(cat "$RUNNER_TEMP/digests/amd64")
@@ -159,5 +167,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.gate.outputs.sha }}
+          RELEASE_TAG_OBJECT: ${{ needs.gate.outputs.tag_object }}
           RELEASE_DIGEST: ${{ steps.promote.outputs.digest }}
         run: node scripts/release.mjs publish

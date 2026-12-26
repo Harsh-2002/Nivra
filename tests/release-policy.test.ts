@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   releaseVersion,
   retiredReleases,
+  selectReleaseSource,
   validateReleaseTag,
   verifyPlatforms,
   verifyRelease,
@@ -49,6 +50,51 @@ test("releases use UTC calendar dates and only successful CI on the exact main c
   assert.throws(() => verifyRelease({ ...valid, mainSha: "b".repeat(40) }));
   assert.throws(() => verifyRelease({ ...valid, releasedSha: "b".repeat(40) }));
   assert.equal(verifyRelease({ ...valid, releasedSha: sha }), run);
+});
+
+test("same-day reissues reuse a published tag without skipping exact-main CI", () => {
+  const tagSha = "a".repeat(40);
+  const mainSha = "b".repeat(40);
+  const version = "v2026.12.26";
+  const existing = {
+    body: `Get started\n\nCommit: ${tagSha}\n`,
+    target_commitish: tagSha,
+    draft: false,
+    prerelease: false,
+  };
+  const input = {
+    version,
+    today: version,
+    tagSha,
+    mainSha,
+    existing,
+    reissue: true,
+  };
+  const selected = selectReleaseSource(input);
+  assert.deepEqual(selected, { sha: mainSha });
+  assert.throws(() => verifyRelease({ ...selected, mainSha, runs: [] }));
+  assert.deepEqual(selectReleaseSource({ ...input, reissue: false }), {
+    sha: tagSha,
+    releasedSha: tagSha,
+  });
+  for (const changes of [
+    { today: "v2026.12.27" },
+    { existing: undefined },
+    { existing: { ...existing, draft: true } },
+    { existing: { ...existing, prerelease: true } },
+    { existing: { ...existing, immutable: true } },
+    { tagSha: "c".repeat(40) },
+  ])
+    assert.throws(() => selectReleaseSource({ ...input, ...changes }));
+  assert.deepEqual(
+    selectReleaseSource({
+      ...input,
+      reissue: false,
+      tagSha: mainSha,
+      existing: { ...existing, body: `Commit: ${mainSha}\n` },
+    }),
+    { sha: mainSha, releasedSha: mainSha },
+  );
 });
 
 test("single active release retirement cannot delete the replacement or run before publication", () => {

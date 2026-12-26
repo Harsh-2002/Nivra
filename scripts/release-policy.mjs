@@ -11,6 +11,33 @@ export function validateReleaseTag(tag) {
   return tag;
 }
 
+/** @param {{version: string, tagSha: string, mainSha: string, existing?: {body?: string, target_commitish: string, draft: boolean, prerelease: boolean, immutable?: boolean}, reissue: boolean, today?: string}} input */
+export function selectReleaseSource({
+  version,
+  tagSha,
+  mainSha,
+  existing,
+  reissue,
+  today = releaseVersion(),
+}) {
+  const publishedSha =
+    existing?.body?.match(/^Commit: ([a-f0-9]{40})\s*$/m)?.[1] ??
+    existing?.target_commitish;
+  if (!reissue) return { sha: tagSha, releasedSha: publishedSha };
+  if (
+    version !== today ||
+    !existing ||
+    existing.draft ||
+    existing.prerelease ||
+    existing.immutable ||
+    publishedSha !== tagSha
+  )
+    throw new Error(
+      "A same-day reissue requires today's published, mutable release and its matching tag.",
+    );
+  return { sha: mainSha };
+}
+
 /** @param {{sha: string, mainSha: string, runs: Array<{head_sha: string, head_branch: string, event: string, status: string, conclusion: string}>, releasedSha?: string}} input */
 export function verifyRelease({ sha, mainSha, runs, releasedSha }) {
   if (!/^[a-f0-9]{40}$/.test(sha) || sha !== mainSha)
@@ -28,7 +55,7 @@ export function verifyRelease({ sha, mainSha, runs, releasedSha }) {
   }
   if (releasedSha && releasedSha !== sha)
     throw new Error(
-      "Today's date is already assigned to another commit. Release on a new UTC date.",
+      "This date is assigned to another commit. Use the same-day reissue workflow or a new UTC date.",
     );
   return run;
 }

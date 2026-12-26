@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   retiredReleases,
+  selectReleaseSource,
   validateReleaseTag,
   verifyPlatforms,
   verifyRelease,
@@ -11,8 +12,15 @@ import {
 
 const repository = process.env.GITHUB_REPOSITORY;
 const version = validateReleaseTag(process.env.RELEASE_TAG ?? "");
+const reissue = process.env.REISSUE === "true";
 if (!repository || !/^[\w.-]+\/[\w.-]+$/.test(repository))
   throw new Error("A GitHub repository is required.");
+if (
+  reissue &&
+  (process.env.GITHUB_EVENT_NAME !== "workflow_dispatch" ||
+    process.env.GITHUB_REF !== "refs/heads/main")
+)
+  throw new Error("A same-day reissue must be dispatched from main.");
 const image = `ghcr.io/${repository.toLowerCase()}`;
 const gh = (...args) =>
   execFileSync("gh", args, {
@@ -31,28 +39,43 @@ const releases = () =>
   ).flat();
 
 function gate() {
-  const sha = api(`repos/${repository}/commits/${version}`).sha;
+  const tagObject = api(`repos/${repository}/git/ref/tags/${version}`).object
+    .sha;
+  const tagSha = api(`repos/${repository}/commits/${version}`).sha;
   const mainSha = api(`repos/${repository}/commits/main`).sha;
+  const existing = releases().find((release) => release.tag_name === version);
+  const { sha, releasedSha } = selectReleaseSource({
+    version,
+    tagSha,
+    mainSha,
+    existing,
+    reissue,
+  });
+  if (
+    (process.env.RELEASE_SHA && process.env.RELEASE_SHA !== sha) ||
+    (process.env.RELEASE_TAG_OBJECT &&
+      process.env.RELEASE_TAG_OBJECT !== tagObject)
+  )
+    throw new Error("The release source or tag changed after verification.");
   const runs = api(
     `repos/${repository}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=push&branch=main&per_page=1`,
   ).workflow_runs;
-  const existing = releases().find((release) => release.tag_name === version);
   const run = verifyRelease({
     sha,
     mainSha,
     runs,
-    releasedSha: existing?.target_commitish,
+    releasedSha,
   });
-  return { sha, run };
+  return { sha, run, existing, tagObject, tagSha };
 }
 
 if (process.argv[2] === "gate") {
-  const { sha } = gate();
+  const { sha, tagObject } = gate();
   if (!process.env.GITHUB_OUTPUT)
     throw new Error("GitHub output file is required.");
   appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `sha=${sha}\nversion=${version}\nimage=${image}\n`,
+    `sha=${sha}\nversion=${version}\nimage=${image}\ntag_object=${tagObject}\n`,
   );
   console.log(`CI passed on ${sha}; ready to release ${version}.`);
 } else if (process.argv[2] === "publish") {
@@ -101,7 +124,31 @@ if (process.argv[2] === "gate") {
       notes,
       `## Get started\n\n\`\`\`sh\ndocker run -d --name nivra \\\n  --restart unless-stopped --init \\\n  -p 3000:3000 \\\n  -v nivra-data:/data \\\n  ${image}:latest\n\`\`\`\n\nOpen http://localhost:3000 to complete setup. Keep the data volume when upgrading.\n\nLinux AMD64 and ARM64 are included; Docker selects the architecture automatically.\n\nCommit: ${sha}\n\nImage: \`${image}@${digest}\`\n\nVerified [CI run](${run.html_url}) and container onboarding, authorization and persistence on both architectures.\n\n## Browser extension\n\nDownload \`${extension.name}\`, unzip it, and load the folder from \`chrome://extensions\` with Developer mode on. SHA-256: \`${extension.sha256}\`\n`,
     );
-    const existing = releases().find((release) => release.tag_name === version);
+    const { existing, tagObject, tagSha } = gate();
+    if (reissue && tagSha !== sha) {
+      execFileSync("git", [
+        "-c",
+        "user.name=github-actions[bot]",
+        "-c",
+        "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "tag",
+        "-af",
+        version,
+        "-m",
+        `Nivra ${version}`,
+        sha,
+      ]);
+      execFileSync("git", [
+        "-c",
+        "credential.helper=",
+        "-c",
+        "credential.helper=!gh auth git-credential",
+        "push",
+        `--force-with-lease=refs/tags/${version}:${tagObject}`,
+        "origin",
+        `refs/tags/${version}:refs/tags/${version}`,
+      ]);
+    }
     if (!existing)
       gh(
         "release",
@@ -148,7 +195,11 @@ if (process.argv[2] === "gate") {
       "--latest",
     );
     const current = api(`repos/${repository}/releases/latest`);
-    if (current.tag_name !== version)
+    if (
+      current.tag_name !== version ||
+      (existing && current.id !== existing.id) ||
+      api(`repos/${repository}/commits/${version}`).sha !== sha
+    )
       throw new Error(
         "GitHub latest release did not advance; previous releases are retained.",
       );
