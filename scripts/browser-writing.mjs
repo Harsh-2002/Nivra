@@ -285,6 +285,67 @@ try {
       }
       checked += 3;
 
+      if (width === widths[0]) {
+        await page.goto(`${base}/notes`);
+        const search = page.getByRole("textbox", { name: "Search notes" });
+        await search.fill(stamp);
+        const row = page
+          .locator(".note-list-item")
+          .filter({ hasText: note.title });
+        await row.click();
+        await page.locator(".bn-editor").first().waitFor();
+        await page.goBack();
+        await page.waitForFunction(
+          () => !new URL(location.href).searchParams.has("note"),
+        );
+        await row.waitFor();
+        assert.equal(await search.inputValue(), stamp);
+        await page.waitForFunction(() =>
+          document.activeElement?.classList.contains("note-list-item"),
+        );
+
+        let creations = 0;
+        await page.route("**/api/v1/notes", async (route) => {
+          if (route.request().method() === "POST") {
+            creations++;
+            await new Promise((resolve) => setTimeout(resolve, 350));
+          }
+          await route.continue();
+        });
+        const createdResponse = page.waitForResponse(
+          (response) =>
+            response.url().endsWith("/api/v1/notes") &&
+            response.request().method() === "POST",
+        );
+        const create = page.getByRole("button", {
+          name: "New note",
+          exact: true,
+        });
+        await create.evaluate((button) => {
+          button.click();
+          button.click();
+        });
+        const createdNote = await (await createdResponse).json();
+        assert.ok(createdNote.id);
+        noteIds.push(createdNote.id);
+        const body = page.locator(".bn-editor").first();
+        await page.waitForFunction(() =>
+          document.activeElement?.matches(".bn-editor"),
+        );
+        await page.keyboard.type("First line");
+        assert.match(await body.innerText(), /First line/);
+        const title = page.getByRole("textbox", { name: "Note title" });
+        await title.fill("Writing starts here");
+        await title.press("Enter");
+        await page.waitForFunction(() =>
+          document.activeElement?.matches(".bn-editor"),
+        );
+        await page.locator(".save-status.saved").waitFor({ state: "attached" });
+        assert.equal(creations, 1);
+        await page.unroute("**/api/v1/notes");
+        checked += 2;
+      }
+
       if (width >= 1024 && linkedTaskId) {
         const toolbarText = `Toolbar selection ${stamp}`;
         const toolbarNote = await api("notes", "POST", {
@@ -628,6 +689,9 @@ try {
       journalTitle = journal.title;
       assert.equal(journal.journalPeriod, "weekly");
       assert.equal(journal.journalPeriodStart, reviewWeekStart);
+      await page.waitForURL(
+        (url) => url.searchParams.get("date") === reviewWeekStart,
+      );
       assert.equal(new URL(page.url()).searchParams.get("period"), "weekly");
       assert.equal(
         new URL(page.url()).searchParams.get("date"),

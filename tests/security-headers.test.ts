@@ -38,7 +38,7 @@ test("page CSP replaces supplied nonces and gives every response a fresh nonce",
   );
 });
 
-test("offline PWA uses a matching style hash and native reconnection form", async () => {
+test("offline PWA uses a matching style hash and a same-location retry link", async () => {
   const { readFileSync } = await import("node:fs");
   const { createHash } = await import("node:crypto");
   const { default: config } = await import("../next.config");
@@ -57,8 +57,9 @@ test("offline PWA uses a matching style hash and native reconnection form", asyn
     .headers.find((header) => header.key === "Content-Security-Policy")!.value;
   assert.ok(policy.includes(`'sha256-${hash}'`));
   assert.ok(!policy.includes("unsafe-inline"));
+  assert.ok(policy.includes("form-action 'none'"));
   assert.ok(!offline.includes("onclick"));
-  assert.ok(offline.includes('<form action="/" method="get">'));
+  assert.ok(offline.includes('<a href="">Try again</a>'));
 });
 
 test("client styles retain the document nonce across server-component refreshes", async () => {

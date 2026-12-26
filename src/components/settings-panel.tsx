@@ -71,6 +71,21 @@ export function SettingsPanel({
   const importRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const bundleRef = useRef<HTMLInputElement>(null);
+  const accountBack = useRef<HTMLButtonElement>(null);
+  const accountOptions = useRef<HTMLDivElement>(null);
+  const previousAccountView = useRef(accountView);
+  useEffect(() => {
+    const previous = previousAccountView.current;
+    previousAccountView.current = accountView;
+    if (!open || tab !== "account" || code || previous === accountView) return;
+    if (accountView === "profile") {
+      accountOptions.current
+        ?.querySelector<HTMLButtonElement>(`[data-account-view="${previous}"]`)
+        ?.focus();
+    } else {
+      accountBack.current?.focus();
+    }
+  }, [accountView, code, open, tab]);
   useEffect(() => {
     if (open)
       api<{ owner: Owner | null; settings: Settings | null }>("status")
@@ -174,7 +189,7 @@ export function SettingsPanel({
                 { id: "account", label: "Account" },
                 { id: "data", label: "Import & export" },
                 { id: "system", label: "System" },
-                { id: "agents", label: "MCP" },
+                { id: "agents", label: "API & MCP" },
               ] as const
             ).map((item, index, items) => (
               <button
@@ -204,6 +219,7 @@ export function SettingsPanel({
                               items.length) %
                             items.length;
                     setTab(items[next].id);
+                    setError("");
                     document
                       .getElementById(`settings-tab-${items[next].id}`)
                       ?.focus();
@@ -227,6 +243,7 @@ export function SettingsPanel({
               <>
                 {accountView !== "profile" && (
                   <Button
+                    ref={accountBack}
                     variant="ghost"
                     size="sm"
                     className="settings-back"
@@ -255,8 +272,9 @@ export function SettingsPanel({
                         <dd>{owner.username}</dd>
                       </div>
                     </dl>
-                    <div className="settings-security">
+                    <div className="settings-security" ref={accountOptions}>
                       <button
+                        data-account-view="passkeys"
                         disabled={busy || mfaGuard}
                         onClick={() => setAccountView("passkeys")}
                       >
@@ -270,6 +288,7 @@ export function SettingsPanel({
                         <ChevronRight size={16} />
                       </button>
                       <button
+                        data-account-view="sso"
                         disabled={busy || mfaGuard}
                         onClick={() => setAccountView("sso")}
                       >
@@ -282,6 +301,7 @@ export function SettingsPanel({
                         <ChevronRight size={16} />
                       </button>
                       <button
+                        data-account-view="password"
                         disabled={busy || mfaGuard}
                         onClick={() => setAccountView("password")}
                       >
@@ -296,6 +316,7 @@ export function SettingsPanel({
                         <ChevronRight size={16} />
                       </button>
                       <button
+                        data-account-view="mfa"
                         disabled={busy || mfaGuard}
                         onClick={() => setAccountView("mfa")}
                       >
@@ -310,6 +331,7 @@ export function SettingsPanel({
                         <ChevronRight size={16} />
                       </button>
                       <button
+                        data-account-view="recovery"
                         disabled={busy || mfaGuard}
                         onClick={() => setAccountView("recovery")}
                       >

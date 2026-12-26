@@ -7,8 +7,15 @@ import {
   index,
   uniqueIndex,
   primaryKey,
+  check,
 } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
+import type {
+  BookFormat,
+  ReaderAnnotationMetadata,
+  ReaderBookMetadata,
+} from "../books";
+import type { ReaderPageMetadata } from "../pages";
 import type { Document } from "../types";
 
 export const taskBoards = sqliteTable("task_boards", {
@@ -527,6 +534,133 @@ export const bookmarkTags = sqliteTable(
     index("bookmark_tags_tag_idx").on(t.tagId, t.bookmarkId),
   ],
 );
+export const pages = sqliteTable(
+  "pages",
+  {
+    id: text("id").primaryKey().notNull(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    html: text("html").notNull(),
+    readerMetadata: text("reader_metadata", {
+      mode: "json",
+    }).$type<ReaderPageMetadata>(),
+    revision: integer("revision").notNull().default(1),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("pages_owner_updated_idx").on(
+      table.ownerId,
+      sql`${table.updatedAt} DESC`,
+      table.id,
+    ),
+    uniqueIndex("pages_reader_source_idx")
+      .on(
+        table.ownerId,
+        sql`json_extract(${table.readerMetadata}, '$.sourceId')`,
+      )
+      .where(sql`${table.readerMetadata} IS NOT NULL`),
+  ],
+);
+export const pagePublications = sqliteTable("page_publications", {
+  pageId: text("page_id")
+    .primaryKey()
+    .notNull()
+    .references(() => pages.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  title: text("title").notNull(),
+  html: text("html").notNull(),
+  revision: integer("revision").notNull(),
+  publishedAt: integer("published_at").notNull(),
+});
+
+export const books = sqliteTable(
+  "books",
+  {
+    id: text("id").primaryKey().notNull(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    author: text("author").notNull().default(""),
+    filename: text("filename").notNull(),
+    format: text("format").$type<BookFormat>().notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    storageKey: text("storage_key").notNull().unique(),
+    tags: text("tags", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    collections: text("collections", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    favorite: integer("favorite", { mode: "boolean" }).notNull().default(false),
+    readerMetadata: text("reader_metadata", {
+      mode: "json",
+    }).$type<ReaderBookMetadata>(),
+    revision: integer("revision").notNull().default(1),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("books_owner_sha256_idx").on(table.ownerId, table.sha256),
+    index("books_owner_updated_idx").on(
+      table.ownerId,
+      sql`${table.updatedAt} DESC`,
+      table.id,
+    ),
+    check(
+      "books_format",
+      sql`${table.format} IN ('pdf', 'epub', 'md', 'txt', 'html', 'docx', 'cbz')`,
+    ),
+    check("books_size", sql`${table.sizeBytes} > 0`),
+  ],
+);
+
+export const bookProgress = sqliteTable(
+  "book_progress",
+  {
+    bookId: text("book_id")
+      .primaryKey()
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
+    location: text("location").notNull(),
+    percent: real("percent").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    check("book_progress_percent", sql`${table.percent} BETWEEN 0 AND 100`),
+  ],
+);
+
+export const bookAnnotations = sqliteTable(
+  "book_annotations",
+  {
+    id: text("id").primaryKey().notNull(),
+    bookId: text("book_id")
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
+    location: text("location").notNull(),
+    quote: text("quote").notNull(),
+    note: text("note").notNull(),
+    readerMetadata: text("reader_metadata", {
+      mode: "json",
+    }).$type<ReaderAnnotationMetadata>(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    index("book_annotations_book_created_idx").on(
+      table.bookId,
+      table.createdAt,
+      table.id,
+    ),
+  ],
+);
+
 export const artifacts = sqliteTable("artifacts", {
   id: text("id").primaryKey(),
   ownerId: text("owner_id")

@@ -80,24 +80,25 @@ export function TasksWorkspace(props: Props) {
     [parentRegisterGuard, canLeave],
   );
   useEffect(() => {
-    const read = () => {
+    const read = (initialTaskId?: string) => {
       const p = new URL(location.href).searchParams;
       setView(p.get("view") === "board" ? "board" : "list");
       const id = p.get("board");
       setBoardId(id && /^[a-f0-9-]{36}$/i.test(id) ? id : null);
-      setRouteTask(p.get("task") ?? undefined);
+      setRouteTask(p.get("task") ?? initialTaskId);
       const s = p.get("stage");
       setStage(taskStages.includes(s as TaskStage) ? (s as TaskStage) : "todo");
       setReady(true);
     };
-    read();
-    window.addEventListener("nivra:tasks-route", read);
-    window.addEventListener("nivra:tasks-navigation", read);
+    const routeChanged = () => read();
+    read(props.initialTaskId);
+    window.addEventListener("nivra:tasks-route", routeChanged);
+    window.addEventListener("nivra:tasks-navigation", routeChanged);
     return () => {
-      window.removeEventListener("nivra:tasks-route", read);
-      window.removeEventListener("nivra:tasks-navigation", read);
+      window.removeEventListener("nivra:tasks-route", routeChanged);
+      window.removeEventListener("nivra:tasks-navigation", routeChanged);
     };
-  }, []);
+  }, [props.initialTaskId]);
   const loadBoard = useCallback(
     async (signal?: AbortSignal) => {
       const ticket = ++boardRequest.current;
@@ -372,7 +373,7 @@ export function TasksWorkspace(props: Props) {
       key={`list:${boardId ?? "all"}`}
       boardId={boardId ?? undefined}
       creationDisabled={!!board && board.archivedAt !== null}
-      initialTaskId={routeTask ?? props.initialTaskId}
+      initialTaskId={routeTask}
       controls={controls}
       registerGuard={registerGuard}
     />
@@ -393,7 +394,7 @@ export function TasksWorkspace(props: Props) {
       onNavigation={props.onNavigation}
       registerGuard={registerGuard}
       onOpenNote={props.onOpenNote}
-      initialTaskId={routeTask ?? props.initialTaskId}
+      initialTaskId={routeTask}
       onBoardChanged={() => void loadBoard()}
       onNewBoard={() => {
         setForm("new");

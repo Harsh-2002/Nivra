@@ -393,7 +393,7 @@ async function handleWorkspaceInternal(
     if (contentAreas.has(area)) {
       if (
         method === "POST" &&
-        ["files", "artifacts"].includes(area) &&
+        ["files", "artifacts", "books"].includes(area) &&
         Number(request.headers.get("content-length")) >
           uploadLimit() + 1024 * 1024
       )

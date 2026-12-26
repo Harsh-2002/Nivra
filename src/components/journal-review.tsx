@@ -89,24 +89,25 @@ export function JournalReview({
   const [loaded, setLoaded] = useState<{
     key: string;
     review: Review | null;
-    onThisDay: NoteSummary[];
+    onThisDay: NoteSummary[] | null;
     error: string;
   } | null>(null);
   const [navigationMessage, setNavigationMessage] = useState("");
   const [navigationError, setNavigationError] = useState("");
+  const [retry, setRetry] = useState(0);
   const [busyDirection, setBusyDirection] = useState<
     "previous" | "next" | null
   >(null);
   const requestKey = `${noteId}:${period}:${date}`;
   const current = loaded?.key === requestKey ? loaded : null;
   const review = current?.review ?? null;
-  const onThisDay = current?.onThisDay ?? [];
+  const onThisDay = current?.onThisDay ?? null;
   const error = current?.error ?? "";
 
   useEffect(() => {
     const controller = new AbortController();
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    void Promise.all([
+    void Promise.allSettled([
       api<Review>(
         `journals/review?period=${period}&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(timezone)}`,
         { signal: controller.signal },
@@ -115,27 +116,24 @@ export function JournalReview({
         `journals/on-this-day?date=${encodeURIComponent(date)}`,
         { signal: controller.signal },
       ),
-    ])
-      .then(([nextReview, past]) => {
-        if (controller.signal.aborted) return;
-        setLoaded({
-          key: requestKey,
-          review: nextReview,
-          onThisDay: past.items,
-          error: "",
-        });
-      })
-      .catch((cause) => {
-        if (!controller.signal.aborted)
-          setLoaded({
-            key: requestKey,
-            review: null,
-            onThisDay: [],
-            error: (cause as Error).message,
-          });
+    ]).then(([nextReview, past]) => {
+      if (controller.signal.aborted) return;
+      setLoaded({
+        key: requestKey,
+        review: nextReview.status === "fulfilled" ? nextReview.value : null,
+        onThisDay: past.status === "fulfilled" ? past.value.items : null,
+        error:
+          nextReview.status === "rejected" && past.status === "rejected"
+            ? "Couldn’t load journal activity."
+            : nextReview.status === "rejected"
+              ? "Couldn’t load this period."
+              : past.status === "rejected"
+                ? "Couldn’t load past entries for this date."
+                : "",
       });
+    });
     return () => controller.abort();
-  }, [date, period, noteId, requestKey]);
+  }, [date, period, requestKey, retry]);
 
   async function navigate(direction: "previous" | "next") {
     if (busyDirection) return;
@@ -195,7 +193,7 @@ export function JournalReview({
               variant="ghost"
               size="icon-sm"
               aria-label="Open previous journal entry"
-              disabled={busyDirection !== null}
+              aria-disabled={busyDirection !== null}
               onClick={() => void navigate("previous")}
             >
               <ChevronLeft size={16} />
@@ -205,7 +203,7 @@ export function JournalReview({
               variant="ghost"
               size="icon-sm"
               aria-label="Open next journal entry"
-              disabled={busyDirection !== null}
+              aria-disabled={busyDirection !== null}
               onClick={() => void navigate("next")}
             >
               <ChevronRight size={16} />
@@ -222,11 +220,16 @@ export function JournalReview({
             {navigationError}
           </p>
         )}
-        {error && (
-          <p className="journal-review-error" role="alert">
-            {error}
-          </p>
-        )}
+        <div className="journal-review-error" hidden={!error}>
+          <p role="alert">{error}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setRetry((attempt) => attempt + 1)}
+          >
+            Retry
+          </Button>
+        </div>
         {!review && !error ? (
           <p className="journal-review-muted" role="status">
             Loading this period…
@@ -339,12 +342,12 @@ export function JournalReview({
             </section>
           </>
         ) : null}
-        {!error && (
+        {(!current || onThisDay !== null) && (
           <section className="journal-review-section">
             <h3>
               <Clock3 size={14} /> On this day
             </h3>
-            {!review ? (
+            {!onThisDay ? (
               <p className="journal-review-muted" role="status">
                 Checking past entries…
               </p>

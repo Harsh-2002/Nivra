@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pencil, X } from "lucide-react";
 import type { Task } from "@/lib/types";
 import type { Recurrence } from "@/lib/dates";
@@ -33,14 +33,17 @@ export function TaskDetails({
   onSaved,
   onDirty,
   onOpenNote,
+  onCloseAutoFocus,
 }: {
   task: Task;
   onClose: () => void;
   onSaved: (task: Task) => void;
   onDirty: (dirty: boolean) => void;
   onOpenNote: (id: string) => Promise<boolean>;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const confirm = useConfirm();
+  const editButton = useRef<HTMLButtonElement>(null);
   const [current, setCurrent] = useState(task),
     [editing, setEditing] = useState(false),
     [title, setTitle] = useState(task.title),
@@ -105,6 +108,7 @@ export function TaskDetails({
     setReminderDirty(false);
     setError("");
     setEditing(false);
+    requestAnimationFrame(() => editButton.current?.focus());
   }
   async function close() {
     if (await discard()) onClose();
@@ -142,6 +146,7 @@ export function TaskDetails({
       const updated = await api<Task>(`tasks/${current.id}`);
       setCurrent(updated);
       setEditing(false);
+      requestAnimationFrame(() => editButton.current?.focus());
       onSaved(updated);
     } catch (e) {
       setError((e as Error).message);
@@ -156,7 +161,11 @@ export function TaskDetails({
         if (!open) void close();
       }}
     >
-      <DialogContent className="task-details-dialog" showCloseButton={false}>
+      <DialogContent
+        className="task-details-dialog"
+        showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <header className="task-details-header">
           <div>
             <DialogTitle>{editing ? "Edit task" : "Task details"}</DialogTitle>
@@ -399,6 +408,7 @@ export function TaskDetails({
                 Close
               </Button>
               <Button
+                ref={editButton}
                 type="button"
                 key="edit-task"
                 onClick={(event) => {

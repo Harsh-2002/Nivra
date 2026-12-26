@@ -106,7 +106,11 @@ export function TemplatesPanel({
     null,
   );
   const [notice, setNotice] = useState("");
-  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const listScroll = useRef<HTMLDivElement>(null);
+  const editorReturn = useRef<{ id: string; scroll: number } | null>(null);
+  const previewTrigger = useRef("");
+  const openingEditor = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
   const sequence = useRef(0);
   const attempt = useRef<{ key: string; id: string } | null>(null);
@@ -145,9 +149,15 @@ export function TemplatesPanel({
     if (error) errorRef.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
   useEffect(() => {
-    if (!notice) return;
-    noticeRef.current?.focus({ preventScroll: false });
-  }, [notice]);
+    if (editing || !editorReturn.current || !listScroll.current) return;
+    const { id, scroll } = editorReturn.current;
+    editorReturn.current = null;
+    listScroll.current.scrollTop = scroll;
+    const trigger = document.getElementById(id);
+    (trigger ?? searchInput.current)?.focus({
+      preventScroll: Boolean(trigger),
+    });
+  }, [editing]);
   useCompletion(undefined, () => {
     if (!editing) void load();
   });
@@ -171,8 +181,15 @@ export function TemplatesPanel({
       api<WritingTemplate>(`templates/${template.id}`),
     );
     if (!full) return;
-    if (mode === "preview") setPreview(full);
-    else setEditing({ kind: full.kind, template: full });
+    const id = `template-actions-${template.id}`;
+    if (mode === "preview") {
+      previewTrigger.current = id;
+      setPreview(full);
+    } else edit({ kind: full.kind, template: full }, id);
+  }
+  function edit(value: Editing, id: string) {
+    editorReturn.current = { id, scroll: listScroll.current?.scrollTop ?? 0 };
+    setEditing(value);
   }
   async function create(template: TemplateListItem, period?: JournalPeriod) {
     if (attempt.current?.id !== `${template.id}:${period ?? ""}`)
@@ -216,9 +233,11 @@ export function TemplatesPanel({
       }),
     );
     if (!added) return;
+    setItems((current) => [...(current ?? []), added]);
     setStarterPreview(null);
     setNotice(`Added “${starter.name}” to your templates.`);
     await load();
+    if (document.activeElement === document.body) searchInput.current?.focus();
   }
   async function remove(template: TemplateListItem) {
     const allowed = await confirm({
@@ -235,8 +254,13 @@ export function TemplatesPanel({
       }),
     );
     if (deleted) {
+      setItems(
+        (current) => current?.filter((item) => item.id !== template.id) ?? null,
+      );
       setNotice(`Deleted “${template.name}”.`);
       await load();
+      if (document.activeElement === document.body)
+        searchInput.current?.focus();
     }
   }
 
@@ -275,6 +299,7 @@ export function TemplatesPanel({
           void load();
         }}
         onDeleted={() => {
+          if (editorReturn.current) editorReturn.current.id = "templates-new";
           setEditing(null);
           void load();
         }}
@@ -284,6 +309,7 @@ export function TemplatesPanel({
   return (
     <section className="tasks-panel">
       <div
+        ref={listScroll}
         className="tasks-scroll"
         tabIndex={0}
         role="region"
@@ -295,10 +321,10 @@ export function TemplatesPanel({
             description="Reusable starting points for notes and journal entries."
             onNavigation={onNavigation}
           />
-          <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <div className="mb-6 grid items-center gap-3 min-[400px]:grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,1fr)_auto]">
             <Select value={kind} onValueChange={setKind}>
               <SelectTrigger
-                className="w-full min-w-0 data-[size=default]:h-11 md:w-auto md:min-w-36"
+                className="w-full min-w-0 data-[size=default]:h-11 min-[400px]:col-span-2 md:col-span-1 md:w-auto md:min-w-36"
                 aria-label="Template type"
               >
                 <SelectValue />
@@ -309,12 +335,13 @@ export function TemplatesPanel({
                 <SelectItem value="journal">Journal templates</SelectItem>
               </SelectContent>
             </Select>
-            <div className="relative col-span-2 row-start-2 min-w-0 md:col-span-1 md:row-start-auto md:max-w-sm">
+            <div className="relative min-w-0 md:max-w-sm">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
               />
               <Input
+                ref={searchInput}
                 aria-label="Search templates"
                 placeholder="Search templates…"
                 value={query}
@@ -324,10 +351,14 @@ export function TemplatesPanel({
               />
             </div>
             <Button
-              className="col-start-2 row-start-1 h-11 md:col-start-auto md:row-start-auto"
+              id="templates-new"
+              className="h-11 justify-self-start"
               disabled={busy || !items}
               onClick={() =>
-                setEditing({ kind: kind === "journal" ? "journal" : "note" })
+                edit(
+                  { kind: kind === "journal" ? "journal" : "note" },
+                  "templates-new",
+                )
               }
             >
               <Plus />
@@ -335,12 +366,7 @@ export function TemplatesPanel({
             </Button>
           </div>
           {notice && (
-            <p
-              ref={noticeRef}
-              tabIndex={-1}
-              role="status"
-              className="mb-5 text-sm outline-none"
-            >
+            <p role="status" className="mb-5 text-sm">
               {notice}
             </p>
           )}
@@ -374,12 +400,14 @@ export function TemplatesPanel({
                 </EmptyDescription>
               </EmptyHeader>
               <Button
+                id="templates-empty-action"
                 variant="outline"
                 onClick={() => {
                   if (filtered) {
                     setQuery("");
                     setKind("all");
-                  } else setEditing({ kind: "note" });
+                    searchInput.current?.focus();
+                  } else edit({ kind: "note" }, "templates-empty-action");
                 }}
               >
                 {filtered ? "Clear filters" : "New template"}
@@ -477,6 +505,7 @@ export function TemplatesPanel({
                             <Button
                               variant="ghost"
                               size="icon"
+                              id={`template-actions-${item.id}`}
                               className="size-11 md:size-8"
                               disabled={busy}
                               aria-label={`Actions for ${item.name}`}
@@ -559,8 +588,12 @@ export function TemplatesPanel({
                         variant="outline"
                         className="h-11 md:h-9"
                         disabled={busy}
+                        id={`starter-preview-${starter.kind}-${encodeURIComponent(starter.name)}`}
                         aria-label={`Preview ${starter.name}`}
-                        onClick={() => setStarterPreview(starter)}
+                        onClick={(event) => {
+                          previewTrigger.current = event.currentTarget.id;
+                          setStarterPreview(starter);
+                        }}
                       >
                         <Eye />
                         Preview
@@ -592,7 +625,17 @@ export function TemplatesPanel({
           }
         }}
       >
-        <DialogContent className="max-h-[calc(100dvh-4rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl">
+        <DialogContent
+          className="max-h-[calc(100dvh-4rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-2xl"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (!openingEditor.current) {
+              const trigger = document.getElementById(previewTrigger.current);
+              (trigger ?? searchInput.current)?.focus();
+            }
+            openingEditor.current = false;
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{shown?.name}</DialogTitle>
             <DialogDescription>
@@ -633,7 +676,11 @@ export function TemplatesPanel({
                 variant="outline"
                 onClick={() => {
                   if (!preview) return;
-                  setEditing({ kind: preview.kind, template: preview });
+                  openingEditor.current = true;
+                  edit(
+                    { kind: preview.kind, template: preview },
+                    previewTrigger.current,
+                  );
                   setPreview(null);
                 }}
               >

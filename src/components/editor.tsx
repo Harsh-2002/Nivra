@@ -313,6 +313,7 @@ export type TaskSelection = {
   title: string;
 };
 export type EditorTools = {
+  focusBody: () => void;
   markdown: () => string;
   taskSelection: () => TaskSelection | null;
   syncDocument: (document: Document) => void;
@@ -510,6 +511,11 @@ export default function Editor({
   }, [editor]);
   useEffect(() => {
     onTools({
+      focusBody: () => {
+        if (!editor.isEditable) return;
+        editor.setTextCursorPosition(editor.document[0], "start");
+        editor.focus();
+      },
       taskSelection: () => getTaskSelection(editor),
       syncDocument: (next) => {
         suppressedDocument.current = documentSignature(next);

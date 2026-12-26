@@ -353,7 +353,9 @@ export function KanbanPanel({
     request = useRef(0),
     busyRef = useRef(false),
     stateRef = useRef(pages),
-    input = useRef<HTMLInputElement>(null);
+    input = useRef<HTMLInputElement>(null),
+    searchInput = useRef<HTMLInputElement>(null),
+    detailTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     stateRef.current = pages;
     busyRef.current = busy;
@@ -510,6 +512,8 @@ export function KanbanPanel({
     };
   }, [finder, findQuery, id]);
   function open(task: Task) {
+    const active = document.activeElement;
+    detailTrigger.current = active instanceof HTMLElement ? active : null;
     setSelected(task);
     const url = new URL(location.href);
     url.searchParams.set("task", task.id);
@@ -816,6 +820,7 @@ export function KanbanPanel({
                 <div className="task-search section-search">
                   <Search size={15} />
                   <Input
+                    ref={searchInput}
                     aria-label="Search board tasks"
                     placeholder="Search this board…"
                     value={query}
@@ -956,6 +961,12 @@ export function KanbanPanel({
           key={selected.id}
           task={selected}
           onClose={close}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = detailTrigger.current;
+            detailTrigger.current = null;
+            (trigger?.isConnected ? trigger : searchInput.current)?.focus();
+          }}
           onDirty={setDirty}
           onOpenNote={onOpenNote}
           onSaved={(updated) => {

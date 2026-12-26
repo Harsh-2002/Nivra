@@ -79,6 +79,12 @@ const scopeOf = (
   readingState = "all",
 ) => `${favorites}|${collection}|${readingState}`;
 const listKey = (scope: string) => `bookmarks:list:${scope}`;
+const viewKey = (
+  query: string,
+  favorites: boolean,
+  collection: string,
+  readingState: string,
+) => JSON.stringify([query.trim(), favorites, collection, readingState]);
 const bookmarkParams = (
   query: string,
   favorites: boolean,
@@ -119,10 +125,14 @@ export function BookmarksPanel({
   onOpenNote: (id: string) => Promise<boolean>;
 }) {
   const router = useRouter();
-  const warm = sectionCache.get<BookmarkList>(listKey(scopeOf(false, "all")));
+  const warm = !initialQuery.trim()
+    ? sectionCache.get<BookmarkList>(listKey(scopeOf(false, "all")))
+    : undefined;
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(warm?.items ?? []);
   const [next, setNext] = useState<string | null>(warm?.next ?? null);
-  const [listScope, setListScope] = useState(warm ? scopeOf(false, "all") : "");
+  const [listView, setListView] = useState(
+    warm ? viewKey(initialQuery, false, "all", "all") : "",
+  );
   const [total, setTotal] = useState<number | null>(warm?.total ?? null);
   const [collections, setCollections] = useState<string[]>(
     () => sectionCache.get<string[]>("bookmarks:collections") ?? [],
@@ -140,6 +150,9 @@ export function BookmarksPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const loadVersion = useRef(0);
+  const summaryVersion = useRef(0);
   const confirm = useConfirm();
   const unfiltered =
     !query.trim() &&
@@ -148,12 +161,16 @@ export function BookmarksPanel({
     readingState === "all";
   const invalidate = () => sectionCache.clear("bookmarks:list:", "overview");
   const refreshSummary = useCallback(async () => {
+    const view = loadVersion.current;
+    const summary = ++summaryVersion.current;
     try {
       const counts = await api<BookmarkSummary>(
         `bookmarks?${bookmarkParams(query, favorites, collection, true, readingState)}`,
       );
-      setTotal(counts.total);
-      setCollections(counts.collections);
+      if (view === loadVersion.current && summary === summaryVersion.current) {
+        setTotal(counts.total);
+        setCollections(counts.collections);
+      }
     } catch {}
   }, [query, favorites, collection, readingState]);
   useEffect(() => {
@@ -180,29 +197,28 @@ export function BookmarksPanel({
       window.removeEventListener("beforeunload", leaving);
     };
   }, [busy, url, newCollection, editing]);
-  const view = `${query}\n${favorites}\n${collection}\n${readingState}`;
-  const currentView = useRef(view);
-  const loadVersion = useRef(0);
+  const search = query.trim();
+  const view = viewKey(search, favorites, collection, readingState);
   const load = useCallback(
     async (signal?: AbortSignal) => {
       const version = ++loadVersion.current;
-      currentView.current = view;
       setLoading(true);
+      setLoadingMore(false);
       try {
         const [first, counts] = await Promise.all([
           api<Page<Bookmark>>(
-            `bookmarks?${bookmarkParams(query, favorites, collection, false, readingState)}`,
+            `bookmarks?${bookmarkParams(search, favorites, collection, false, readingState)}`,
             { signal },
           ),
           api<BookmarkSummary>(
-            `bookmarks?${bookmarkParams(query, favorites, collection, true, readingState)}`,
+            `bookmarks?${bookmarkParams(search, favorites, collection, true, readingState)}`,
             { signal },
           ),
         ]);
         if (signal?.aborted || version !== loadVersion.current) return;
         setBookmarks(first.items);
         setNext(first.next);
-        setListScope(scopeOf(favorites, collection, readingState));
+        setListView(view);
         setTotal(counts.total);
         setCollections(counts.collections);
         setError("");
@@ -214,59 +230,60 @@ export function BookmarksPanel({
           setLoading(false);
       }
     },
-    [query, favorites, collection, readingState, view],
+    [search, favorites, collection, readingState, view],
   );
   useCompletion("bookmark", () => {
     void load();
   });
   useEffect(() => {
     const controller = new AbortController();
+    const requests = loadVersion;
     const timer = setTimeout(
       () => void load(controller.signal),
-      query.trim() ? 180 : 0,
+      search ? 180 : 0,
     );
     return () => {
       clearTimeout(timer);
       controller.abort();
+      requests.current++;
     };
-  }, [load, query]);
+  }, [load, search]);
   useEffect(() => {
-    if (
-      listScope === scopeOf(favorites, collection, readingState) &&
-      !query.trim() &&
-      !loading
-    )
-      sectionCache.set(listKey(listScope), { items: bookmarks, next, total });
+    if (listView === view && !search && !loading)
+      sectionCache.set(listKey(scopeOf(favorites, collection, readingState)), {
+        items: bookmarks,
+        next,
+        total,
+      });
     sectionCache.set("bookmarks:collections", collections);
   }, [
     bookmarks,
     next,
     total,
     collections,
-    listScope,
+    listView,
+    view,
     favorites,
     collection,
     readingState,
-    query,
+    search,
     loading,
   ]);
   async function loadMore() {
-    if (!next || loadingMore) return;
-    const started = view;
+    if (!next || listView !== view || loading || loadingMore) return;
     const version = loadVersion.current;
     setLoadingMore(true);
     try {
       const more = await api<Page<Bookmark>>(
-        `bookmarks?${bookmarkParams(query, favorites, collection, false, readingState)}&after=${encodeURIComponent(next)}`,
+        `bookmarks?${bookmarkParams(search, favorites, collection, false, readingState)}&after=${encodeURIComponent(next)}`,
       );
-      if (currentView.current !== started || version !== loadVersion.current)
-        return;
+      if (version !== loadVersion.current) return;
       setBookmarks((items) => mergeBookmarks(items, more.items));
       setNext(more.next);
     } catch (e) {
       if (version === loadVersion.current) setError((e as Error).message);
     } finally {
-      setLoadingMore(false);
+      if (version === loadVersion.current) setLoadingMore(false);
     }
   }
   useEffect(() => {
@@ -284,6 +301,7 @@ export function BookmarksPanel({
     return () => registerGuard(async () => true);
   }, [busy, url, newCollection, editing, confirm, registerGuard]);
   async function mutate(action: () => Promise<void>) {
+    if (busy) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -311,7 +329,7 @@ export function BookmarksPanel({
       });
       invalidate();
       setBookmarks((list) => mergeBookmarks(list, [saved]));
-      void refreshSummary();
+      if (unfiltered) void refreshSummary();
       setUrl((current) => (current === submittedUrl ? "" : current));
       setNewCollection((current) =>
         current === submittedCollection ? "" : current,
@@ -349,6 +367,8 @@ export function BookmarksPanel({
       if (query.trim()) await load();
       else void refreshSummary();
       if (changes.title !== undefined) setEditing(null);
+      if (changes.title !== undefined || changes.favorite !== undefined)
+        focusBookmark(item.id);
     });
   }
   async function markRead(item: Bookmark) {
@@ -379,19 +399,42 @@ export function BookmarksPanel({
       invalidate();
       void refreshSummary();
       const failed = result.items.filter((entry) => !entry.bookmark).length;
-      if (failed)
+      if (failed) {
+        await load();
         throw new Error(
-          `${failed} ${failed === 1 ? "link changed" : "links changed"} or became unavailable. Updated links were saved; refresh before retrying the others.`,
+          `${failed} ${failed === 1 ? "link changed" : "links changed"} or became unavailable. Any successful updates were saved.`,
         );
+      }
+      focusBookmark(items[0]?.id);
+    });
+  }
+  function focusBookmark(id?: string) {
+    const trigger = id
+      ? document.getElementById(`bookmark-actions-${id}`)
+      : null;
+    const initiating = trigger ?? document.activeElement;
+    const row = initiating?.closest(".bookmark-card");
+    const selector = '[id^="bookmark-actions-"]';
+    const neighbor =
+      row?.nextElementSibling?.querySelector<HTMLElement>(selector) ??
+      row?.previousElementSibling?.querySelector<HTMLElement>(selector);
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const restored = id
+        ? document.getElementById(`bookmark-actions-${id}`)
+        : null;
+      (
+        restored ?? (neighbor?.isConnected ? neighbor : searchInput.current)
+      )?.focus();
     });
   }
   const scope = scopeOf(favorites, collection, readingState);
   const cached = query.trim()
     ? undefined
     : sectionCache.get<BookmarkList>(listKey(scope));
-  const ready = listScope === scope;
+  const ready = listView === view;
   const rows = ready ? bookmarks : cached?.items;
-  const hasMore = ready ? next !== null : !!cached?.next;
+  const hasMore = ready && next !== null;
   const shownTotal = ready ? total : (cached?.total ?? null);
   const visible = (rows ?? []).filter(
     (b) =>
@@ -534,6 +577,7 @@ export function BookmarksPanel({
             <div className="task-search">
               <Search size={15} />
               <Input
+                ref={searchInput}
                 disabled={busy || !!editing}
                 maxLength={300}
                 aria-label="Search bookmarks"
@@ -570,7 +614,7 @@ export function BookmarksPanel({
                       className="bookmark-edit"
                       onSubmit={(e) => {
                         e.preventDefault();
-                        void update(item, {
+                        void update(editing, {
                           title: editing.title.trim(),
                           description: editing.description,
                           collection: editing.collection.trim(),
@@ -640,7 +684,10 @@ export function BookmarksPanel({
                           type="button"
                           variant="ghost"
                           disabled={busy}
-                          onClick={() => setEditing(null)}
+                          onClick={() => {
+                            setEditing(null);
+                            focusBookmark(item.id);
+                          }}
                         >
                           Cancel
                         </Button>
@@ -701,12 +748,13 @@ export function BookmarksPanel({
                         <Button
                           variant="ghost"
                           size="icon"
-                          disabled={busy}
+                          aria-disabled={busy}
                           aria-label={`${item.favorite ? "Unfavorite" : "Favorite"} ${item.title}`}
                           aria-pressed={item.favorite}
-                          onClick={() =>
-                            void update(item, { favorite: !item.favorite })
-                          }
+                          onClick={() => {
+                            if (!busy)
+                              void update(item, { favorite: !item.favorite });
+                          }}
                         >
                           <Star
                             size={16}
@@ -728,6 +776,7 @@ export function BookmarksPanel({
                             <Button
                               variant="ghost"
                               size="icon"
+                              id={`bookmark-actions-${item.id}`}
                               disabled={busy || !!editing}
                               aria-label={`Actions for ${item.title}`}
                             >
@@ -799,6 +848,7 @@ export function BookmarksPanel({
                                         list.filter((b) => b.id !== item.id),
                                       );
                                       void refreshSummary();
+                                      focusBookmark(item.id);
                                     });
                                 })()
                               }
@@ -850,7 +900,7 @@ export function BookmarksPanel({
             <div className="list-continuation">
               <Button
                 variant="ghost"
-                disabled={busy || loadingMore || !!editing}
+                disabled={busy || loading || loadingMore || !!editing}
                 onClick={() => void loadMore()}
               >
                 {loadingMore ? "Loading…" : "Load more bookmarks"}

@@ -101,6 +101,7 @@ export function OverviewPanel({
   const [loading, setLoading] = useState(() => !freshSnapshot());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const dashboard = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
   const completionRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refresh = useCallback(async () => {
@@ -178,6 +179,15 @@ export function OverviewPanel({
     };
   }, [refresh]);
   async function complete(task: Overview["tasks"][number]) {
+    if (busy) return;
+    const row = document.activeElement?.closest(".overview-task-row");
+    const sibling =
+      row?.nextElementSibling?.querySelector<HTMLButtonElement>(
+        '[role="checkbox"]',
+      ) ??
+      row?.previousElementSibling?.querySelector<HTMLButtonElement>(
+        '[role="checkbox"]',
+      );
     setBusy(task.id);
     try {
       await api(`tasks/${task.id}`, {
@@ -186,6 +196,17 @@ export function OverviewPanel({
       });
       sectionCache.clear("tasks:");
       await refresh();
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        const fallback =
+          dashboard.current?.querySelector<HTMLButtonElement>(
+            ".overview-tasks header button",
+          ) ??
+          dashboard.current?.querySelector<HTMLButtonElement>(
+            ".overview-actions button",
+          );
+        (sibling?.isConnected ? sibling : fallback)?.focus();
+      });
       notify.success(
         task.recurrence
           ? "Task completed. Next occurrence created."
@@ -203,6 +224,7 @@ export function OverviewPanel({
     data?.recentContent ??
     data?.recentItems.filter((item) => item.type !== "bookmark") ??
     [];
+  const recentNote = recentItems.find((item) => item.type === "note");
   const recentBookmarks = data?.bookmarks.slice(0, 5) ?? [];
   const recentResponses = data?.recentResponses ?? [];
   const hasReview =
@@ -240,13 +262,13 @@ export function OverviewPanel({
                 {data.counts.today} due today
               </p>
               {data.tasks.length ? (
-                <ul aria-label="Open tasks">
+                <ul className="action-row-list" aria-label="Open tasks">
                   {data.tasks.slice(0, 5).map((task) => (
                     <li key={task.id} className="overview-task-row">
                       <div className="overview-check">
                         <Checkbox
                           checked={false}
-                          disabled={!!busy}
+                          aria-disabled={busy !== null}
                           aria-label={`Complete ${task.title}`}
                           onCheckedChange={() => void complete(task)}
                         />
@@ -254,15 +276,13 @@ export function OverviewPanel({
                           <Loader2
                             size={12}
                             className="animate-spin"
-                            aria-label="Completing task"
+                            aria-hidden="true"
                           />
                         )}
                       </div>
                       <button
-                        className="overview-task-link"
-                        onClick={() =>
-                          onNavigate("tasks", { query: task.title })
-                        }
+                        className="overview-task-link list-row-action"
+                        onClick={() => onNavigate("tasks", { openId: task.id })}
                       >
                         <strong>{task.title}</strong>
                         <span>
@@ -320,11 +340,14 @@ export function OverviewPanel({
                 </Button>
               </header>
               {data.calendar.length ? (
-                <ul aria-label="Upcoming calendar events">
+                <ul
+                  className="action-row-list"
+                  aria-label="Upcoming calendar events"
+                >
                   {data.calendar.map((event) => (
                     <li key={event.id}>
                       <button
-                        className="overview-note-link"
+                        className="overview-note-link list-row-action"
                         onClick={() =>
                           onNavigate("calendar", {
                             date: event.date,
@@ -380,12 +403,15 @@ export function OverviewPanel({
                 </Button>
               </header>
               {recentItems.length ? (
-                <ul aria-label="Recent notes and files">
+                <ul
+                  className="action-row-list"
+                  aria-label="Recent notes and files"
+                >
                   {recentItems.map((item) => (
                     <li key={`${item.type}:${item.id}`}>
                       {item.type === "note" || item.type === "journal" ? (
                         <button
-                          className="overview-note-link"
+                          className="overview-note-link list-row-action"
                           onClick={() => void onOpenNote(item.id)}
                         >
                           <FileText size={16} />
@@ -406,7 +432,7 @@ export function OverviewPanel({
                         </button>
                       ) : (
                         <button
-                          className="overview-note-link"
+                          className="overview-note-link list-row-action"
                           onClick={() =>
                             onNavigate("artifacts", { openId: item.id })
                           }
@@ -455,11 +481,11 @@ export function OverviewPanel({
                   <ArrowRight size={14} />
                 </Button>
               </header>
-              <ul aria-label="Recent bookmarks">
+              <ul className="action-row-list" aria-label="Recent bookmarks">
                 {recentBookmarks.map((item) => (
                   <li key={item.id}>
                     <a
-                      className="overview-bookmark-link"
+                      className="overview-bookmark-link list-row-action"
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -505,11 +531,14 @@ export function OverviewPanel({
                   <ArrowRight size={14} />
                 </Button>
               </header>
-              <ul aria-label="Recent form submissions">
+              <ul
+                className="action-row-list"
+                aria-label="Recent form submissions"
+              >
                 {recentResponses.map((item) => (
                   <li key={item.id}>
                     <button
-                      className="overview-note-link"
+                      className="overview-note-link list-row-action"
                       onClick={() =>
                         onNavigate("forms", {
                           formId: item.formId,
@@ -550,11 +579,14 @@ export function OverviewPanel({
               <header>
                 <h2 id="overview-review-title">Needs review</h2>
               </header>
-              <ul aria-label="Items that need review">
+              <ul
+                className="action-row-list"
+                aria-label="Items that need review"
+              >
                 {data.review?.formResponses ? (
                   <li>
                     <button
-                      className="overview-note-link"
+                      className="overview-note-link list-row-action"
                       onClick={() => onNavigate("forms")}
                     >
                       <ClipboardCheck size={16} />
@@ -574,7 +606,7 @@ export function OverviewPanel({
                 {data.review?.tagSuggestions ? (
                   <li>
                     <button
-                      className="overview-note-link"
+                      className="overview-note-link list-row-action"
                       onClick={() => onNavigate("tag-suggestions")}
                     >
                       <Tag size={16} />
@@ -607,6 +639,7 @@ export function OverviewPanel({
   return (
     <section className="overview-panel" aria-label="Overview">
       <div
+        ref={dashboard}
         className="overview-scroll"
         tabIndex={0}
         role="region"
@@ -645,7 +678,6 @@ export function OverviewPanel({
               </div>
             </div>
           </div>
-          <NotificationSetup />
           <div
             className="overview-actions"
             role="group"
@@ -668,6 +700,20 @@ export function OverviewPanel({
               Journal
             </Button>
           </div>
+          {recentNote && (
+            <button
+              type="button"
+              className="overview-note-link overview-continue"
+              onClick={() => void onOpenNote(recentNote.id)}
+            >
+              <FileText size={16} aria-hidden="true" />
+              <span>
+                <small>Continue writing</small>
+                <strong>{recentNote.title || "Untitled"}</strong>
+              </span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          )}
           {error && (
             <div className="overview-error" role="alert">
               <p>
@@ -728,6 +774,7 @@ export function OverviewPanel({
               </div>
             )
           )}
+          <NotificationSetup />
         </div>
       </div>
     </section>

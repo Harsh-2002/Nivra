@@ -28,6 +28,8 @@ import {
   Zap,
   ClipboardList,
   LayoutTemplate,
+  PanelTop,
+  BookOpen,
   Tags,
 } from "lucide-react";
 import { notify } from "@/lib/feedback";
@@ -90,6 +92,8 @@ import {
   BookmarksPanel,
   CalendarPanel,
   FormWorkspace,
+  PagesPanel,
+  BooksPanel,
   TagSuggestionsPanel,
   TasksWorkspace,
   TemplatesPanel,
@@ -238,6 +242,20 @@ export function Workspace({
   const [moreError, setMoreError] = useState("");
   const [error, setError] = useState("");
   const [opening, setOpening] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const creationPending = useRef(false);
+  const creationKey = useRef<string | null>(null);
+  const [newNoteFocus, setNewNoteFocus] = useState<{
+    id: string;
+    trigger: Element | null;
+  } | null>(null);
+  const clearNewNoteFocus = useCallback(() => setNewNoteFocus(null), []);
+  const noteList = useRef<HTMLDivElement>(null);
+  const returningToList = useRef<{
+    query: string;
+    scroll: number;
+    id: string;
+  } | null>(null);
   const [sidebar, setSidebar] = useState(true);
   const [drawer, setDrawer] = useState(false);
   const [navigationContent, setNavigationContent] =
@@ -595,6 +613,7 @@ export function Workspace({
   }
   async function open(note: Pick<NoteSummary, "id">) {
     if (active?.id === note.id) return;
+    const sequence = ++routeSequence.current;
     if (!(await guard.current())) {
       notify.error("Save your current edits before switching notes.");
       return;
@@ -602,7 +621,27 @@ export function Workspace({
     setOpening(true);
     try {
       const opened = await api<Note>(`notes/${note.id}`);
+      if (sequence !== routeSequence.current) return;
       adoptJournalContext(opened);
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has("note")) {
+        window.history.replaceState(
+          {
+            nivraNoteList: {
+              query,
+              scroll: noteList.current?.scrollTop ?? 0,
+              id: note.id,
+            },
+          },
+          "",
+          url,
+        );
+        url.searchParams.set("note", note.id);
+        if (opened.journalPeriod && opened.journalPeriodStart)
+          url.searchParams.set("date", opened.journalPeriodStart);
+        window.history.pushState({ nivraFromNoteList: true }, "", url);
+        acceptedUrl.current = url.href;
+      }
       setActive(opened);
       setFocusTerms([]);
       setGeneration((n) => n + 1);
@@ -623,16 +662,30 @@ export function Workspace({
     void load();
   };
   async function create() {
-    if (!(await guard.current())) {
-      notify.error("Save your current edits before creating a note.");
-      return false;
-    }
+    if (creationPending.current) return false;
+    creationPending.current = true;
+    setCreating(true);
+    const trigger = document.activeElement;
+    const sequence = routeSequence.current;
     try {
-      const note = await api<Note>("notes", { method: "POST", body: "{}" });
+      if (!(await guard.current())) {
+        notify.error("Save your current edits before creating a note.");
+        return false;
+      }
+      if (sequence !== routeSequence.current) return false;
+      const key = (creationKey.current ??= crypto.randomUUID());
+      const note = await api<Note>("notes", {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: "{}",
+      });
+      creationKey.current = null;
+      if (sequence !== routeSequence.current) return false;
       setView("all");
       setTag("");
       setQuery("");
       setActive(note);
+      setNewNoteFocus({ id: note.id, trigger });
       setFocusTerms([]);
       setGeneration((n) => n + 1);
       setNotes((n) => [note, ...n]);
@@ -641,9 +694,16 @@ export function Workspace({
     } catch (e) {
       notify.error((e as Error).message);
       return false;
+    } finally {
+      creationPending.current = false;
+      setCreating(false);
     }
   }
   const back = async () => {
+    if (window.history.state?.nivraFromNoteList) {
+      window.history.back();
+      return;
+    }
     if (await guard.current()) {
       setActive(null);
       guard.current = async () => true;
@@ -655,6 +715,7 @@ export function Workspace({
     await preloadPanel(next, 300);
     if (sequence !== routeSequence.current) return false;
     if (!(await guard.current())) return false;
+    if (sequence !== routeSequence.current) return false;
     const previous = new URL(window.location.href);
     notify.dismiss();
     setSectionTarget({ query: "" });
@@ -672,13 +733,18 @@ export function Workspace({
     else window.history.replaceState(null, "", url);
     acceptedUrl.current = url.href;
     if (next === "forms") window.dispatchEvent(new Event("nivra:forms-route"));
+    if (next === "pages") window.dispatchEvent(new Event("nivra:pages-route"));
+    if (next === "books") window.dispatchEvent(new Event("nivra:books-route"));
     return true;
   };
   const navigateNote = useCallback(
     async (id: string, terms: string[] = [], requestedView?: WorkspaceView) => {
+      const sequence = ++routeSequence.current;
       if (!(await guard.current())) return false;
+      if (sequence !== routeSequence.current) return false;
       try {
         const note = await api<Note>(`notes/${id}`);
+        if (sequence !== routeSequence.current) return false;
         if (note.trashedAt) {
           notify.error(
             "This linked note is in trash. Restore it to open the connection.",
@@ -686,14 +752,18 @@ export function Workspace({
           return false;
         }
         adoptJournalContext(note);
-        setView(
+        const nextView =
           requestedView &&
-            ["all", "journal", "favorites"].includes(requestedView)
+          ["all", "journal", "favorites"].includes(requestedView)
             ? requestedView
             : note.journalPeriod
               ? "journal"
-              : "all",
-        );
+              : "all";
+        const crossSection =
+          window.location.pathname !== workspacePath(nextView);
+        setView(nextView);
+        if (crossSection)
+          window.history.replaceState({ nivraFromNoteList: true }, "");
         setTag("");
         setQuery("");
         setActive(note);
@@ -744,7 +814,19 @@ export function Workspace({
     else url.searchParams.delete("note");
     if (tag) url.searchParams.set("tag", tag);
     else url.searchParams.delete("tag");
-    window.history.replaceState(null, "", url);
+    const historyState = window.history.state;
+    window.history.replaceState(
+      {
+        ...(active && historyState?.nivraFromNoteList
+          ? { nivraFromNoteList: true }
+          : {}),
+        ...(!active && historyState?.nivraNoteList
+          ? { nivraNoteList: historyState.nivraNoteList }
+          : {}),
+      },
+      "",
+      url,
+    );
     acceptedUrl.current = url.href;
   }, [active, view, tag, journalPeriod, journalDate]);
   useEffect(() => {
@@ -755,7 +837,7 @@ export function Workspace({
     return () => window.removeEventListener("nivra:route-updated", updated);
   }, []);
   useEffect(() => {
-    const restore = () => {
+    const restore = (event: PopStateEvent) => {
       const target = new URL(window.location.href);
       if (
         workspaceSurface(target.pathname) ||
@@ -768,7 +850,11 @@ export function Workspace({
         const allowed = await guard.current();
         if (sequence !== routeSequence.current) return;
         if (!allowed) {
-          window.history.pushState(null, "", previous);
+          window.history.pushState(
+            event.state?.nivraNoteList ? { nivraFromNoteList: true } : null,
+            "",
+            previous,
+          );
           notify.error("Your edits haven’t been saved yet.");
           return;
         }
@@ -785,6 +871,20 @@ export function Workspace({
           workspaceView(new URL(previous).pathname) === "tasks"
         ) {
           window.dispatchEvent(new Event("nivra:tasks-route"));
+          return;
+        }
+        if (
+          workspaceView(target.pathname) === "pages" &&
+          workspaceView(new URL(previous).pathname) === "pages"
+        ) {
+          window.dispatchEvent(new Event("nivra:pages-route"));
+          return;
+        }
+        if (
+          workspaceView(target.pathname) === "books" &&
+          workspaceView(new URL(previous).pathname) === "books"
+        ) {
+          window.dispatchEvent(new Event("nivra:books-route"));
           return;
         }
         notify.dismiss();
@@ -814,7 +914,14 @@ export function Workspace({
           journalDateRef.current = localDate();
           setJournalDateState(localDate());
         }
-        setQuery("");
+        const list = event.state?.nivraNoteList;
+        setQuery(typeof list?.query === "string" ? list.query : "");
+        returningToList.current =
+          typeof list?.id === "string" &&
+          typeof list.query === "string" &&
+          typeof list.scroll === "number"
+            ? list
+            : null;
         setSectionTarget({ query: "" });
         setActive(null);
         setDrawer(false);
@@ -1089,7 +1196,6 @@ export function Workspace({
               { id: "favorites", label: "Favorites", Icon: Heart },
               { id: "all", label: "Notes", Icon: StickyNote, groupStart: true },
               { id: "journal", label: "Journal", Icon: NotebookPen },
-              { id: "templates", label: "Templates", Icon: LayoutTemplate },
               {
                 id: "tasks",
                 label: "Tasks",
@@ -1104,7 +1210,15 @@ export function Workspace({
                 groupStart: true,
               },
               { id: "artifacts", label: "Artifacts", Icon: Layers },
+              { id: "pages", label: "Pages", Icon: PanelTop },
+              { id: "books", label: "Books", Icon: BookOpen },
               { id: "forms", label: "Forms", Icon: ClipboardList },
+              {
+                id: "templates",
+                label: "Templates",
+                Icon: LayoutTemplate,
+                groupStart: true,
+              },
               { id: "trash", label: "Trash", Icon: Trash, groupStart: true },
             ].map(({ id, label, Icon, groupStart }) => (
               <NavigationTooltip
@@ -1305,6 +1419,25 @@ export function Workspace({
   const shownNotes = listReady ? notes : cachedList?.notes;
   const shownHasMore = listReady ? hasMore : !!cachedList?.hasMore;
   const rows = shownNotes ?? [];
+  useEffect(() => {
+    const returning = returningToList.current;
+    const pane = noteList.current;
+    if (
+      !returning ||
+      !pane ||
+      active ||
+      search !== returning.query ||
+      !shownNotes
+    )
+      return;
+    const row = pane.querySelector<HTMLElement>(
+      `[data-note-id="${CSS.escape(returning.id)}"]`,
+    );
+    if (!row) return;
+    returningToList.current = null;
+    pane.scrollTop = returning.scroll;
+    row.focus({ preventScroll: true });
+  }, [active, search, shownNotes]);
   return (
     <main
       id="workspace-content"
@@ -1373,7 +1506,9 @@ export function Workspace({
               if (changed) {
                 setSectionTarget({
                   query: options?.query ?? "",
-                  ...(destination === "artifacts" && options?.openId
+                  ...((destination === "artifacts" ||
+                    destination === "tasks") &&
+                  options?.openId
                     ? { openId: options.openId }
                     : {}),
                 });
@@ -1524,6 +1659,19 @@ export function Workspace({
             window.innerWidth < 1024 ? setDrawer(true) : setSidebar(true)
           }
         />
+      ) : view === "pages" ? (
+        <PagesPanel
+          registerGuard={registerGuard}
+          onNavigation={() =>
+            window.innerWidth < 1024 ? setDrawer(true) : setSidebar(true)
+          }
+        />
+      ) : view === "books" ? (
+        <BooksPanel
+          onNavigation={() =>
+            window.innerWidth < 1024 ? setDrawer(true) : setSidebar(true)
+          }
+        />
       ) : view === "artifacts" ? (
         <ArtifactsPanel
           key={generation}
@@ -1568,6 +1716,7 @@ export function Workspace({
                     variant="outline"
                     size="sm"
                     className="note-create-button"
+                    aria-disabled={view !== "journal" && creating}
                     onClick={() =>
                       void (view === "journal"
                         ? writeJournal(journalDate, journalPeriod)
@@ -1575,7 +1724,11 @@ export function Workspace({
                     }
                   >
                     <Plus size={15} />
-                    {view === "journal" ? "Write entry" : "New note"}
+                    {view === "journal"
+                      ? "Write entry"
+                      : creating
+                        ? "Creating…"
+                        : "New note"}
                   </Button>
                   <Button
                     variant="ghost"
@@ -1683,6 +1836,7 @@ export function Workspace({
               </div>
               <div
                 className="note-list-scroll"
+                ref={noteList}
                 tabIndex={0}
                 role="region"
                 aria-label={
@@ -1744,6 +1898,7 @@ export function Workspace({
                     <button
                       className={`note-list-item ${active?.id === note.id ? "selected" : ""}`}
                       aria-current={active?.id === note.id ? "page" : undefined}
+                      data-note-id={note.id}
                       key={note.id}
                       onClick={() => void open(note)}
                     >
@@ -1805,6 +1960,10 @@ export function Workspace({
             <NotePane
               key={`${active.id}-${generation}`}
               initial={active}
+              writingStart={
+                newNoteFocus?.id === active.id ? newNoteFocus : null
+              }
+              onWritingStart={clearNewNoteFocus}
               focusTerms={focusTerms}
               onCapture={() => capture.current?.open()}
               onCreateTag={(trigger) => {

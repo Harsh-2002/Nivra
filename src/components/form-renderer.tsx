@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 import { Check, FileUp, LoaderCircle, X } from "lucide-react";
 import { api } from "@/lib/client";
@@ -56,8 +56,16 @@ export function FormRenderer({
     () => true,
     () => false,
   );
+  const validationDefinition = preview
+    ? {
+        ...definition,
+        fields: definition.fields.map((field) =>
+          field.type === "file" ? { ...field, required: false } : field,
+        ),
+      }
+    : definition;
   const resolver: Resolver<FormAnswers> = async (values) => {
-    const result = validateFormAnswers(definition, values);
+    const result = validateFormAnswers(validationDefinition, values);
     if (!Object.keys(result.errors).length)
       return { values: result.answers, errors: {} };
     return {
@@ -85,11 +93,17 @@ export function FormRenderer({
   const [uploading, setUploading] = useState(false);
   const [fileErrors, setFileErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const [confirmation, setConfirmation] = useState("");
+  const [confirmation, setConfirmation] = useState<string | null>(null);
   const session = useRef<{ secret: string; expiresAt: number } | null>(null);
   const retry = useRef<{ answers: string; key: string } | null>(null);
   const feedback = useRef<HTMLDivElement>(null);
+  const formHeading = useRef<HTMLHeadingElement>(null);
+  const confirmationHeading = useRef<HTMLHeadingElement>(null);
   const disabled = !hydrated || isSubmitting || uploading;
+
+  useEffect(() => {
+    if (confirmation !== null) confirmationHeading.current?.focus();
+  }, [confirmation]);
 
   async function upload(field: FormField, selected: File[]) {
     if (preview || !token || !versionId) return;
@@ -249,36 +263,59 @@ export function FormRenderer({
     }
   }
   function focusError() {
-    const { errors: issues } = validateFormAnswers(definition, getValues());
+    const { errors: issues } = validateFormAnswers(
+      validationDefinition,
+      getValues(),
+    );
     const first = definition.fields.find((field) => issues[field.id]);
     if (first)
       requestAnimationFrame(() => {
         const container = document.getElementById(`form-field-${first.id}`);
-        container?.querySelector<HTMLElement>("input,textarea,button")?.focus();
-        container?.scrollIntoView({ block: "center", behavior: "smooth" });
+        container
+          ?.querySelector<HTMLElement>(
+            'input:not([aria-hidden="true"]):not(:disabled), textarea:not(:disabled), button:not(:disabled)',
+          )
+          ?.focus({ preventScroll: true });
+        container?.scrollIntoView({ block: "center" });
       });
   }
-  if (confirmation)
+  if (confirmation !== null) {
+    const ConfirmationHeading = preview ? "h2" : "h1";
     return (
-      <div className="space-y-4 py-8" role="status">
+      <div className="mx-auto w-full max-w-2xl space-y-4 py-8">
         <Check className="size-6" aria-hidden="true" />
-        <h2 className="text-xl font-semibold">
+        <ConfirmationHeading
+          ref={confirmationHeading}
+          tabIndex={-1}
+          className="text-xl font-semibold"
+        >
           {preview ? "Preview complete" : "Response submitted"}
-        </h2>
-        <p className="whitespace-pre-wrap text-muted-foreground">
+        </ConfirmationHeading>
+        <p className="whitespace-pre-wrap text-muted-foreground break-words">
           {confirmation}
         </p>
         {preview && (
-          <Button variant="outline" onClick={() => setConfirmation("")}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setConfirmation(null);
+              requestAnimationFrame(() => formHeading.current?.focus());
+            }}
+          >
             Try preview again
           </Button>
         )}
       </div>
     );
+  }
   return (
     <div className="form-renderer mx-auto w-full max-w-2xl">
       <div className="mb-8 space-y-3">
-        <h1 className="text-2xl font-semibold tracking-tight break-words">
+        <h1
+          ref={formHeading}
+          tabIndex={-1}
+          className="text-2xl font-semibold tracking-tight break-words"
+        >
           {definition.title || "Untitled form"}
         </h1>
         {definition.description && (
@@ -613,8 +650,7 @@ export function FormRenderer({
                             </Button>
                             {preview && (
                               <p className="text-sm text-muted-foreground">
-                                File uploads are available on the published
-                                form.
+                                File uploads are skipped in preview.
                               </p>
                             )}
                             {(files[question.id] ?? []).map((file) => (

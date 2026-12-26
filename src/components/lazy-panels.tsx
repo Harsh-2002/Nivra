@@ -21,6 +21,8 @@ const loaders = {
   bookmarks: () => import("./bookmarks-panel").then((m) => m.BookmarksPanel),
   trash: () => import("./trash-panel").then((m) => m.TrashPanel),
   artifacts: () => import("./artifacts-panel").then((m) => m.ArtifactsPanel),
+  pages: () => import("./pages-panel").then((m) => m.PagesPanel),
+  books: () => import("./books-panel").then((m) => m.BooksPanel),
   "tag-suggestions": () =>
     import("./tag-suggestions-panel").then((m) => m.TagSuggestionsPanel),
 };
@@ -110,6 +112,8 @@ export const BookmarksPanel = panel(
 );
 export const TrashPanel = panel(loaders.trash, "Trash", "trash");
 export const ArtifactsPanel = panel(loaders.artifacts, "Artifacts", "gallery");
+export const PagesPanel = panel(loaders.pages, "Pages", "notes");
+export const BooksPanel = panel(loaders.books, "Books", "notes");
 export const TagSuggestionsPanel = panel(
   loaders["tag-suggestions"],
   "Tag suggestions",

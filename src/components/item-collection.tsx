@@ -39,23 +39,33 @@ export function ItemCollection({
   const label = tag ? "tagged items" : "favorites";
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
-  const [rows, setRows] = useState<TaggedItem[] | null>(null);
-  const [next, setNext] = useState<string | null>(null);
+  const [results, setResults] = useState<(Results & { key: string }) | null>(
+    null,
+  );
   const [error, setError] = useState("");
   const [moreError, setMoreError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
+  const view = JSON.stringify([tag, search]);
+  const current =
+    search === query.trim() && results?.key === view ? results : null;
+  const rows = current?.items ?? null;
+  const next = current?.next ?? null;
+  const loading = refreshing || search !== query.trim();
   const completionRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(query), 180);
+    const timer = setTimeout(() => setSearch(query.trim()), 180);
     return () => clearTimeout(timer);
   }, [query]);
   const load = useCallback(
     async (signal?: AbortSignal) => {
       const version = ++generation.current;
       setError("");
+      setRefreshing(true);
       setLoadingMore(false);
       setMoreError("");
       try {
@@ -64,27 +74,28 @@ export function ItemCollection({
           { signal },
         );
         if (version !== generation.current || signal?.aborted) return;
-        setRows(result.items);
-        setNext(result.next);
+        setResults({ ...result, key: view });
       } catch (e) {
         if (!signal?.aborted && version === generation.current)
           setError((e as Error).message);
+      } finally {
+        if (!signal?.aborted && version === generation.current)
+          setRefreshing(false);
       }
     },
-    [tag, search],
+    [tag, search, view],
   );
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => {
-      setRows(null);
-      void load(controller.signal);
-    }, 0);
+    const requests = generation;
+    const timer = setTimeout(() => void load(controller.signal), 0);
     const changed = () => void load();
     window.addEventListener("nivra:tags-changed", changed);
     return () => {
       clearTimeout(timer);
       clearTimeout(completionRefresh.current);
       controller.abort();
+      requests.current++;
       window.removeEventListener("nivra:tags-changed", changed);
     };
   }, [load]);
@@ -101,7 +112,7 @@ export function ItemCollection({
   });
   useEffect(() => () => clearTimeout(completionRefresh.current), []);
   async function more() {
-    if (next === null || loadingMore) return;
+    if (next === null || loading || loadingMore) return;
     const version = generation.current;
     setLoadingMore(true);
     setMoreError("");
@@ -110,16 +121,23 @@ export function ItemCollection({
         `${tag ? `tags/${tag}/items` : "favorites"}?limit=60&after=${encodeURIComponent(next)}&q=${encodeURIComponent(search)}`,
       );
       if (version !== generation.current) return;
-      setRows((previous) => [
-        ...(previous || []),
-        ...result.items.filter(
-          (item) =>
-            !previous?.some(
-              (row) => row.type === item.type && row.id === item.id,
-            ),
-        ),
-      ]);
-      setNext(result.next);
+      setResults((previous) =>
+        previous?.key === view
+          ? {
+              ...previous,
+              next: result.next,
+              items: [
+                ...previous.items,
+                ...result.items.filter(
+                  (item) =>
+                    !previous.items.some(
+                      (row) => row.type === item.type && row.id === item.id,
+                    ),
+                ),
+              ],
+            }
+          : previous,
+      );
     } catch (e) {
       if (version === generation.current) setMoreError((e as Error).message);
     } finally {
@@ -162,6 +180,7 @@ export function ItemCollection({
             <div className="task-search">
               <Search size={15} />
               <Input
+                ref={searchInput}
                 aria-label={`Search ${label}`}
                 placeholder={`Search ${label}…`}
                 value={query}
@@ -196,11 +215,23 @@ export function ItemCollection({
                     ? "Apply this tag to an item to organize it here."
                     : "Mark an item as a favorite to find it here."}
               </p>
+              {search && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    searchInput.current?.focus();
+                  }}
+                >
+                  Clear search
+                </Button>
+              )}
             </div>
           ) : (
             <ul
               className="tag-collection-grid"
               aria-label={tag ? "Tagged items" : "Favorites"}
+              aria-busy={loading}
             >
               {rows.map((item) => {
                 const isJournal =
@@ -290,7 +321,7 @@ export function ItemCollection({
               {moreError && <p role="alert">{moreError}</p>}
               <Button
                 variant="outline"
-                disabled={loadingMore}
+                disabled={loading || loadingMore}
                 onClick={() => void more()}
               >
                 {loadingMore

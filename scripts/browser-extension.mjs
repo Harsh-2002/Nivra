@@ -203,15 +203,27 @@ try {
   };
   const first = await open();
   await first.getByText("Saved to Nivra").waitFor();
-  await first.getByLabel("Title").waitFor();
   await shot(first, "saved-light");
+  assert.equal(await first.getByLabel("Title").isVisible(), false);
+  await first.getByRole("button", { name: "Edit details" }).click();
+  await first.getByLabel("Title").waitFor();
   await first.getByLabel("Collection (optional)").fill("Reading");
   await first.getByLabel("Tags", { exact: true }).fill("research");
   await first.getByLabel("Tags", { exact: true }).press("Enter");
   await first.getByRole("checkbox", { name: "research" }).waitFor();
-  await first.getByLabel("Note (optional)").fill("Worth rereading.");
+  await first.getByRole("button", { name: "Add note" }).click();
+  await first
+    .getByRole("textbox", { name: "Note", exact: true })
+    .fill("Worth rereading.");
   await first.getByRole("button", { name: "Save changes" }).click();
-  await first.getByText("Changes saved").waitFor();
+  const saveStatus = first.getByText("Changes saved");
+  const saveError = first.locator("#link-error:visible");
+  await saveStatus.or(saveError).waitFor();
+  assert.equal(
+    await saveStatus.isVisible(),
+    true,
+    await saveError.allTextContents().then((messages) => messages.join(" ")),
+  );
   await first.close();
 
   const list = await owner("bookmarks?limit=50");
@@ -229,12 +241,45 @@ try {
 
   const second = await open();
   await second.getByText("Already saved").waitFor();
+  await second.setViewportSize({ width: 320, height: 640 });
+  const details = `**/api/v1/bookmarks/${saved.id}`;
+  await second.route(details, (route) => route.abort());
+  await second.getByRole("button", { name: "Edit details" }).click();
+  await second.getByRole("alert").waitFor();
+  assert.equal(await second.getByText("Already saved").isVisible(), true);
+  await second.unroute(details);
+  await second.getByRole("button", { name: "Edit details" }).click();
   await second.getByLabel("Title").waitFor();
   assert.equal(
     await second.getByLabel("Collection (optional)").inputValue(),
     "Reading",
   );
   assert.equal(await second.getByRole("button", { name: "Undo" }).count(), 0);
+  await shot(second, "details");
+  await second.getByLabel("Title").fill("Local title draft");
+  const latest = await owner(`bookmarks/${saved.id}`);
+  assert.equal(
+    (
+      await owner(`bookmarks/${saved.id}`, "PATCH", {
+        revision: latest.body.revision,
+        title: "Remote title",
+      })
+    ).status,
+    200,
+  );
+  await second.getByRole("button", { name: "Save changes" }).click();
+  await second
+    .getByRole("alert")
+    .filter({ hasText: "changed in Nivra" })
+    .waitFor();
+  assert.equal(
+    await second.getByLabel("Title").inputValue(),
+    "Local title draft",
+  );
+  assert.equal(
+    (await owner(`bookmarks/${saved.id}`)).body.title,
+    "Remote title",
+  );
   await second.close();
 
   await article.goto(`${base}/extension-article?topic=two`);
@@ -257,6 +302,12 @@ try {
   const sensitive = await open();
   await sensitive.getByText("Not saved yet").waitFor();
   assert.equal(await sensitive.getByLabel("Title").isVisible(), false);
+  await sensitive.getByRole("button", { name: "Note", exact: true }).click();
+  assert.equal(
+    await sensitive.getByLabel("Include a link to this page").isChecked(),
+    false,
+  );
+  await sensitive.getByRole("button", { name: "Link", exact: true }).click();
   await sensitive.getByRole("button", { name: "Save anyway" }).click();
   await sensitive.getByText("Saved to Nivra").waitFor();
   await sensitive.close();
@@ -266,7 +317,9 @@ try {
   const noteTab = await open();
   await noteTab.getByText("This link is in Trash").waitFor();
   await noteTab.getByRole("button", { name: "Note", exact: true }).click();
-  await noteTab.getByLabel("Note", { exact: true }).fill("A quick thought");
+  await noteTab
+    .getByRole("textbox", { name: "Note", exact: true })
+    .fill("A quick thought");
   await shot(noteTab, "note");
   await noteTab.getByRole("button", { name: "Save note" }).click();
   await noteTab.getByText("Note saved").waitFor();

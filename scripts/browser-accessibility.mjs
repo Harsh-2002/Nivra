@@ -223,7 +223,10 @@ const routes = [
   "calendar",
   "bookmarks",
   "artifacts",
+  "pages",
+  "books",
   "forms",
+  "templates",
   "favorites",
   "trash",
   "capture",
@@ -930,7 +933,12 @@ try {
           await page
             .getByRole("tab", { name: "Account", exact: true })
             .waitFor();
-          for (const tab of ["Account", "Import & export", "System", "MCP"]) {
+          for (const tab of [
+            "Account",
+            "Import & export",
+            "System",
+            "API & MCP",
+          ]) {
             await page.getByRole("tab", { name: tab, exact: true }).click();
             await page.locator(".settings-content").waitFor();
             await page
@@ -944,7 +952,7 @@ try {
               theme,
               engineName,
             );
-            if (tab === "MCP") {
+            if (tab === "API & MCP") {
               await page
                 .getByRole("button", { name: "New key", exact: true })
                 .click();

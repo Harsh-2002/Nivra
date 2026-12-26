@@ -31,6 +31,7 @@ export function validatePath(operation: ApiOperation, pathname: string) {
         "{versionId}",
         "{responseId}",
         "{fileId}",
+        "{annotationId}",
         "{token}",
         "{format}",
       ].includes(template[index])

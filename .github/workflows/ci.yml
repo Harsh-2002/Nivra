@@ -89,7 +89,12 @@ jobs:
           node scripts/browser-foundations.mjs
           node scripts/browser-tag-actions.mjs
           node scripts/browser-local-ai.mjs
-          if [ "$NIVRA_AUDIT_ENGINE" = chromium ]; then node scripts/browser-overview.mjs; fi
+          node scripts/browser-pages.mjs
+          node scripts/browser-books.mjs
+          if [ "$NIVRA_AUDIT_ENGINE" = chromium ]; then
+            node scripts/browser-overview.mjs
+            node scripts/browser-pwa.mjs
+          fi
   onboarding:
     name: onboarding
     runs-on: ubuntu-24.04

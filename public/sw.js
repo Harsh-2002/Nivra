@@ -1,13 +1,15 @@
-const CACHE = "nivra-static-v5";
+const CACHE = "nivra-static-v6";
 const LIMIT = 120;
 const DEVELOPMENT =
   new URL(self.location.href).searchParams.get("development") === "1";
 // Every build adds new hashed assets, so evict the oldest build files to keep the cache bounded.
 async function trim(cache) {
   const keys = await cache.keys();
-  for (const key of keys.slice(0, Math.max(0, keys.length - LIMIT)))
-    if (new URL(key.url).pathname.startsWith("/_next/static/"))
-      await cache.delete(key);
+  const buildAssets = keys.filter((key) =>
+    new URL(key.url).pathname.startsWith("/_next/static/"),
+  );
+  for (const key of buildAssets.slice(0, Math.max(0, keys.length - LIMIT)))
+    await cache.delete(key);
 }
 self.addEventListener("install", (event) => {
   if (DEVELOPMENT) {
@@ -60,7 +62,12 @@ self.addEventListener("fetch", (event) => {
     return;
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match("/offline.html")),
+      fetch(event.request).catch(async () => {
+        const fallback = await caches.match("/offline.html");
+        if (!fallback) return Response.error();
+        // Keep relative links anchored to the interrupted navigation.
+        return new Response(fallback.body, { headers: fallback.headers });
+      }),
     );
     return;
   }

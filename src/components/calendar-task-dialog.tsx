@@ -36,6 +36,7 @@ export function CalendarTaskDialog({
   timezone,
   task: initialTask,
   onClose,
+  onCloseAutoFocus,
   onSaved,
   onDirty,
 }: {
@@ -44,6 +45,7 @@ export function CalendarTaskDialog({
   timezone: string;
   task?: Task;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   onSaved: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -181,7 +183,11 @@ export function CalendarTaskDialog({
         if (!open) void close();
       }}
     >
-      <DialogContent className="planning-task-dialog" showCloseButton={false}>
+      <DialogContent
+        className="planning-task-dialog"
+        showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <header className="planning-task-dialog-heading">
           <div>
             <DialogTitle>

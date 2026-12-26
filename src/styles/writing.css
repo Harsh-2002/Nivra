@@ -209,6 +209,22 @@
   white-space: nowrap;
 }
 
+@media (min-width: 768px) and (max-width: 1023px) {
+  .notes-list .list-header-top {
+    flex-wrap: wrap;
+  }
+
+  .notes-list .list-header-title {
+    flex-basis: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .notes-list .note-list-search input {
+    font-size: 1rem;
+  }
+}
+
 .note-list-search {
   display: flex;
   align-items: center;

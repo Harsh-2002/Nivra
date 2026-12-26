@@ -1,4 +1,24 @@
 import { z } from "zod";
+import {
+  bookAnnotation,
+  bookAnnotationInput,
+  bookDetail,
+  bookProgressInput,
+  bookSummary,
+  booksQuery,
+  booksResult,
+  updateBookInput,
+} from "../books";
+import { bookPassage, bookPassageQuery } from "./book-api-schemas";
+import {
+  createPageInput,
+  pageDetail,
+  pageSourceQuery,
+  pageSummary,
+  pagesQuery,
+  pagesResult,
+  updatePageInput,
+} from "../pages";
 import { formApiOperations } from "./form-api-schemas";
 import { captureOperations } from "./capture-service";
 import { extraOutputs } from "./api-extra-schemas";
@@ -54,6 +74,150 @@ function add(
     ...options,
   });
 }
+add("pages", "GET", "List private pages by title", pagesResult, {
+  query: pagesQuery,
+});
+add("pages", "POST", "Create a private interactive page", pageSummary, {
+  input: createPageInput,
+  status: 201,
+});
+add(
+  "pages/{id}",
+  "GET",
+  "Read page metadata or request its source",
+  pageDetail,
+  {
+    query: pageSourceQuery,
+  },
+);
+add(
+  "pages/{id}",
+  "PATCH",
+  "Update a page at its current revision",
+  pageSummary,
+  {
+    input: updatePageInput,
+  },
+);
+add("pages/{id}", "DELETE", "Permanently delete a page", apiOutputs.ok, {
+  access: "owner",
+  input: revisionInput,
+});
+add(
+  "pages/{id}/frame",
+  "GET",
+  "Open a page in the isolated browser viewer",
+  z.string(),
+  {
+    access: "owner",
+    binary: "text/html",
+  },
+);
+add(
+  "pages/{id}/publication",
+  "POST",
+  "Publish a saved page revision",
+  pageDetail,
+  {
+    access: "owner",
+    input: revisionInput,
+  },
+);
+add(
+  "pages/{id}/publication",
+  "DELETE",
+  "Revoke a public page link",
+  pageDetail,
+  {
+    access: "owner",
+    input: revisionInput,
+  },
+);
+add("books", "GET", "Browse private books", booksResult, {
+  query: booksQuery,
+});
+add("books", "POST", "Upload a private book original", bookSummary, {
+  multipart: true,
+  status: 201,
+  additionalStatuses: [200],
+});
+add(
+  "books/{id}",
+  "GET",
+  "Read book metadata, progress and original digest",
+  bookDetail,
+);
+add(
+  "books/{id}",
+  "PATCH",
+  "Update a book at its current revision",
+  bookSummary,
+  {
+    input: updateBookInput,
+  },
+);
+add("books/{id}", "DELETE", "Permanently delete a book", apiOutputs.ok, {
+  input: revisionInput,
+  access: "owner",
+});
+add("books/{id}/file", "GET", "Fetch the private original", z.string(), {
+  binary: "application/octet-stream",
+});
+add(
+  "books/{id}/content",
+  "GET",
+  "Load content in the private reader",
+  z.unknown(),
+  {
+    binary: "application/octet-stream",
+    access: "owner",
+  },
+);
+add(
+  "books/{id}/text",
+  "GET",
+  "Read a bounded passage from a private book",
+  bookPassage,
+  {
+    query: bookPassageQuery,
+  },
+);
+add(
+  "books/{id}/progress",
+  "PUT",
+  "Save a reading position",
+  bookProgressInput,
+  {
+    input: bookProgressInput,
+  },
+);
+add(
+  "books/{id}/annotations",
+  "GET",
+  "List book highlights and notes",
+  z.object({
+    items: z.array(bookAnnotation),
+  }),
+);
+add(
+  "books/{id}/annotations",
+  "POST",
+  "Add a book highlight or note",
+  bookAnnotation,
+  {
+    input: bookAnnotationInput,
+    status: 201,
+  },
+);
+add(
+  "books/{id}/annotations/{annotationId}",
+  "DELETE",
+  "Permanently delete a book annotation",
+  apiOutputs.ok,
+  {
+    access: "owner",
+  },
+);
 for (const area of ["notes", "journals"] as const) {
   add(area, "GET", `List ${area}`, listOutput(apiOutputs.noteSummary), {
     query: area === "notes" ? apiQueries.notes : writingInputs.journalList,
@@ -1057,7 +1221,13 @@ export function openApiDocument() {
           ? { type: "string", minLength: 1, maxLength: 300 }
           : path.startsWith("/api/v1/calendar/reminders/")
             ? { type: "string", pattern: "^[a-f0-9]{64}$" }
-            : ["id", "versionId", "responseId", "fileId"].includes(match[1])
+            : [
+                  "id",
+                  "versionId",
+                  "responseId",
+                  "fileId",
+                  "annotationId",
+                ].includes(match[1])
               ? schema(idSchema)
               : match[1] === "token"
                 ? {
@@ -1097,7 +1267,8 @@ export function openApiDocument() {
           ["PATCH", "DELETE"].includes(method))) &&
       access === "content" &&
       !operation.binary &&
-      !operation.binaryInput
+      !operation.binaryInput &&
+      (!operation.multipart || operation.input)
     )
       parameters.push({
         name: "Idempotency-Key",
@@ -1151,7 +1322,17 @@ export function openApiDocument() {
             file: { type: "string", format: "binary" },
             ...(path.endsWith("/files")
               ? { note: { type: "string", format: "uuid" } }
-              : { thumb: { type: "string", format: "binary" } }),
+              : path.endsWith("/books")
+                ? {
+                    title: { type: "string" },
+                    author: { type: "string" },
+                    readerMetadata: {
+                      type: "string",
+                      description:
+                        "JSON migration metadata from a Reader snapshot.",
+                    },
+                  }
+                : { thumb: { type: "string", format: "binary" } }),
           },
           required: path.endsWith("/files") ? ["file", "note"] : ["file"],
         },

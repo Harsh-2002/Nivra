@@ -299,7 +299,7 @@ export function GlobalSearch({
               >
                 {results.map((result) => {
                   const Icon =
-                    result.type === "note"
+                    result.type === "note" || result.type === "journal"
                       ? FileText
                       : result.type === "task"
                         ? ListTodo
@@ -321,7 +321,7 @@ export function GlobalSearch({
                       onSelect={() =>
                         void run(
                           () => onSelect(result),
-                          result.type === "note"
+                          result.type === "note" || result.type === "journal"
                             ? result.matchTerms?.length
                               ? '[aria-label="Note content"]'
                               : ".note-title"
@@ -350,6 +350,7 @@ export function GlobalSearch({
                               <SearchText
                                 text={result.excerpt}
                                 ranges={result.excerptMatches}
+                                leadIn={12}
                               />
                             </small>
                           )}
@@ -357,17 +358,19 @@ export function GlobalSearch({
                       <span className="search-result-type">
                         {result.type === "note"
                           ? "Note"
-                          : result.type === "task"
-                            ? "Task"
-                            : result.type === "artifact"
-                              ? "Artifact"
-                              : result.type === "event"
-                                ? "Event"
-                                : result.type === "form"
-                                  ? "Form"
-                                  : result.type === "response"
-                                    ? "Response"
-                                    : "Bookmark"}
+                          : result.type === "journal"
+                            ? "Journal"
+                            : result.type === "task"
+                              ? "Task"
+                              : result.type === "artifact"
+                                ? "Artifact"
+                                : result.type === "event"
+                                  ? "Event"
+                                  : result.type === "form"
+                                    ? "Form"
+                                    : result.type === "response"
+                                      ? "Response"
+                                      : "Bookmark"}
                         {result.completed ? " · done" : ""}
                       </span>
                     </CommandItem>

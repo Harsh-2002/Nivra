@@ -1,1 +1,76 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111111"><title>Nivra — offline</title><style>body{font:16px/1.6 system-ui,sans-serif;display:grid;place-content:center;min-height:90vh;margin:0;padding:24px;color:#171717;background:#fff}main{max-width:360px}h1{font-size:28px;letter-spacing:-.03em}p{color:#525252}button{padding:12px 18px;background:#171717;color:#fff;border:0;border-radius:8px;font:inherit}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}p{color:#aaa}button{background:#eee;color:#111}}</style><main><h1>You're offline.</h1><p>Nivra needs a connection to open your notes. Reconnect, then try again.</p><form action="/" method="get"><button type="submit">Try again</button></form></main></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#111111" />
+    <title>Nivra — offline</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --surface: #fff;
+        --ink: #171717;
+        --quiet: #525252;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --surface: #111;
+          --ink: #eee;
+          --quiet: #aaa;
+        }
+      }
+      body {
+        box-sizing: border-box;
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: grid;
+        place-content: center;
+        padding: 24px;
+        background: var(--surface);
+        color: var(--ink);
+        font:
+          1rem/1.6 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 24rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        letter-spacing: -0.025em;
+      }
+      p {
+        margin: 0.5rem 0 1.25rem;
+        color: var(--quiet);
+      }
+      a {
+        display: inline-flex;
+        box-sizing: border-box;
+        min-height: 44px;
+        align-items: center;
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        background: var(--ink);
+        color: var(--surface);
+        font: inherit;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You’re offline</h1>
+      <p>
+        Nivra needs a connection to open your workspace. Reconnect, then try
+        again.
+      </p>
+      <a href="">Try again</a>
+    </main>
+  </body>
+</html>

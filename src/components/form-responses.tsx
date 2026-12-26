@@ -122,6 +122,31 @@ export function FormResponses({
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const submissionList = useRef<HTMLUListElement>(null);
+  const submissionsView = useRef<HTMLButtonElement>(null);
+  const lastOpened = useRef<string | null>(null);
+  const loadedResponseId = detail?.id;
+  useEffect(() => {
+    if (responseId) {
+      if (
+        loadedResponseId === responseId &&
+        lastOpened.current !== responseId
+      ) {
+        lastOpened.current = responseId;
+        if (document.activeElement === document.body)
+          detailHeading.current?.focus();
+      }
+      return;
+    }
+    if (!lastOpened.current || (tab === "submissions" && !page)) return;
+    const returnedTo = submissionList.current?.querySelector<HTMLButtonElement>(
+      `[data-response-id="${lastOpened.current}"]`,
+    );
+    lastOpened.current = null;
+    if (document.activeElement === document.body)
+      (returnedTo ?? submissionsView.current)?.focus();
+  }, [loadedResponseId, page, responseId, tab]);
   const ticket = useRef(0);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -357,7 +382,13 @@ export function FormResponses({
               </div>
             </div>
             <div className="mb-8 space-y-2">
-              <h2 className="text-xl font-semibold">Submission</h2>
+              <h2
+                ref={detailHeading}
+                tabIndex={-1}
+                className="text-xl font-semibold"
+              >
+                Submission
+              </h2>
               <p className="text-sm text-muted-foreground">
                 {dateTime(detail.createdAt)} ·{" "}
                 {detail.reviewed ? "Reviewed" : "New"}
@@ -371,7 +402,9 @@ export function FormResponses({
                 .filter((field) => !displayField(field))
                 .map((field) => (
                   <div key={field.id}>
-                    <dt className="mb-2 font-medium">{field.label}</dt>
+                    <dt className="mb-2 font-medium break-words">
+                      {field.label}
+                    </dt>
                     <dd className="whitespace-pre-wrap text-sm break-words">
                       {field.type === "file" ? (
                         <ul className="space-y-3">
@@ -432,6 +465,7 @@ export function FormResponses({
               {(["summary", "submissions"] as const).map((value) => (
                 <Button
                   key={value}
+                  ref={value === "submissions" ? submissionsView : undefined}
                   variant={tab === value ? "secondary" : "ghost"}
                   aria-pressed={tab === value}
                   onClick={() => setTab(value)}
@@ -488,7 +522,9 @@ export function FormResponses({
                 {selected.fields.map((field) => (
                   <section key={field.id} className="space-y-3">
                     <div className="flex flex-wrap justify-between gap-2">
-                      <h3 className="font-medium">{field.label}</h3>
+                      <h2 className="min-w-0 font-medium break-words">
+                        {field.label}
+                      </h2>
                       <span className="text-sm text-muted-foreground tabular-nums">
                         {field.answered.toLocaleString()} answered
                       </span>
@@ -613,10 +649,11 @@ export function FormResponses({
                   No matching submissions. Try a different search or filter.
                 </p>
               ) : (
-                <ul className="space-y-2">
+                <ul ref={submissionList} className="space-y-2">
                   {page?.items.map((row) => (
                     <li key={row.id}>
                       <Button
+                        data-response-id={row.id}
                         variant="ghost"
                         className="h-auto w-full items-start justify-between gap-4 px-4 py-4 text-left"
                         onClick={() => onOpen(row.id)}

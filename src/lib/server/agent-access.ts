@@ -86,6 +86,8 @@ export function authorizeContentPath(
     path[0] !== "extension" &&
     ![
       "forms",
+      "pages",
+      "books",
       "capture",
       "notes",
       "journals",

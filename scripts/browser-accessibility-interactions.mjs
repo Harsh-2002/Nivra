@@ -606,15 +606,15 @@ try {
     const height = (await surface.boundingBox()).height;
     await tab.focus();
     await page.keyboard.press("End");
-    await page.getByRole("tab", { name: "MCP", exact: true }).waitFor();
+    await page.getByRole("tab", { name: "API & MCP", exact: true }).waitFor();
     await page.waitForFunction(
       () =>
         document.activeElement?.getAttribute("aria-selected") === "true" &&
-        document.activeElement?.textContent === "MCP",
+        document.activeElement?.textContent === "API & MCP",
     );
     if (width >= 1024) await focusTrap(page, page.getByRole("dialog"));
     if (width < 1024)
-      for (const label of ["Account", "Import & export", "System", "MCP"])
+      for (const label of ["Account", "Import & export", "System", "API & MCP"])
         await touchTarget(page.getByRole("tab", { name: label, exact: true }));
     for (const label of ["Import & export", "System", "Account"]) {
       await page.getByRole("tab", { name: label, exact: true }).click();

@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  ChevronDown,
   ClipboardPaste,
   Copy,
   Download,
@@ -27,12 +28,14 @@ import {
   X,
 } from "lucide-react";
 import { notify } from "@/lib/feedback";
-import { api } from "@/lib/client";
+import { ApiError, api } from "@/lib/client";
 import {
   fromClipboard,
   fromTransfer,
   type Dropped,
 } from "@/lib/artifacts-client";
+import { isPageFile, uploadPageFile } from "@/lib/page-uploads";
+import { pagePath, type PageSummary } from "@/lib/pages";
 import { sectionCache } from "@/lib/section-cache";
 import type { Artifact, ArtifactDetail, Page } from "@/lib/types";
 import { Button } from "./ui/button";
@@ -95,7 +98,15 @@ const chooseLayout = (layout: Layout) => {
 type Kind = "all" | "image" | "text" | "file";
 type Summary = { total: number; images: number; texts: number; files: number };
 type List = { items: Artifact[]; next: string | null };
-type Job = { id: string; label: string; source: Dropped; error?: string };
+type Job = {
+  id: string;
+  label: string;
+  error?: string;
+  checkPages?: boolean;
+} & (
+  | { destination: "artifact"; source: Dropped }
+  | { destination: "page"; source: File }
+);
 const listKey = (kind: Kind) => `artifacts:list:${kind}`;
 const params = (query: string, kind: Kind, summary = false) =>
   new URLSearchParams({
@@ -152,8 +163,17 @@ export function ArtifactsPanel({
   const [dragging, setDragging] = useState(false);
   const [viewing, setViewing] = useState<string | null>(openId);
   const [notice, setNotice] = useState("");
+  const [savedPages, setSavedPages] = useState<PageSummary[]>([]);
   const chain = useRef(Promise.resolve());
   const fileInput = useRef<HTMLInputElement>(null);
+  const artifactFileInput = useRef<HTMLInputElement>(null);
+  const addTextButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const viewerTrigger = useRef<HTMLElement | null>(null);
+  const viewerPending = useRef(false);
+  const onViewerPendingChange = useCallback((pending: boolean) => {
+    viewerPending.current = pending;
+  }, []);
 
   const view = `${kind}\n${query}`;
   const currentView = useRef(view);
@@ -164,6 +184,7 @@ export function ArtifactsPanel({
       const version = ++loadVersion.current;
       currentView.current = view;
       setLoading(true);
+      setError("");
       try {
         const [first, counts] = await Promise.all([
           api<Page<Artifact>>(`artifacts?${params(query, kind)}`, { signal }),
@@ -240,19 +261,28 @@ export function ArtifactsPanel({
     form.set("file", source);
     return api<Artifact>("artifacts", { method: "POST", body: form });
   }
-  function save(sources: Dropped[]) {
+  function save(sources: Dropped[], keepAsArtifact = false) {
     for (const source of sources) {
-      const job: Job = {
+      const details = {
         id: crypto.randomUUID(),
         label: typeof source === "string" ? "Text" : source.name || "File",
-        source,
       };
+      const job: Job =
+        !keepAsArtifact && typeof source !== "string" && isPageFile(source)
+          ? { ...details, destination: "page", source }
+          : { ...details, destination: "artifact", source };
       setJobs((list) => [...list, job]);
       chain.current = chain.current.then(() => run(job));
     }
   }
   async function run(job: Job) {
     try {
+      if (job.destination === "page") {
+        const page = await uploadPageFile(job.source);
+        setSavedPages((list) => [...list, page]);
+        setJobs((list) => list.filter((entry) => entry.id !== job.id));
+        return;
+      }
       const saved = await send(job.source);
       invalidate();
       setJobs((list) => list.filter((entry) => entry.id !== job.id));
@@ -262,10 +292,17 @@ export function ArtifactsPanel({
       setNotice(`Saved ${job.label}.`);
       setTimeout(() => setNotice(""), 3500);
     } catch (e) {
+      const checkPages =
+        job.destination === "page" &&
+        e instanceof ApiError &&
+        (e.status === 0 ||
+          e.status === 408 ||
+          e.status >= 500 ||
+          e.code === "invalid-response");
       setJobs((list) =>
         list.map((entry) =>
           entry.id === job.id
-            ? { ...entry, error: (e as Error).message }
+            ? { ...entry, error: (e as Error).message, checkPages }
             : entry,
         ),
       );
@@ -301,7 +338,7 @@ export function ArtifactsPanel({
   useEffect(() => {
     registerGuard(
       async () =>
-        (!composer?.trim() && jobs.length === 0) ||
+        (!composer?.trim() && jobs.length === 0 && !viewerPending.current) ||
         (await confirm({
           title: "Leave without saving?",
           description: "Something here has not finished saving yet.",
@@ -312,7 +349,7 @@ export function ArtifactsPanel({
   }, [composer, jobs, confirm, registerGuard]);
   useEffect(() => {
     const leaving = (e: BeforeUnloadEvent) => {
-      if (composer?.trim() || jobs.length > 0) {
+      if (composer?.trim() || jobs.length > 0 || viewerPending.current) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -361,6 +398,19 @@ export function ArtifactsPanel({
     } catch (e) {
       notify.error((e as Error).message);
     }
+  }
+  function openArtifact(id: string, trigger: HTMLElement | null) {
+    viewerTrigger.current = trigger;
+    setViewing(id);
+  }
+  function restoreViewerFocus() {
+    const trigger = viewerTrigger.current;
+    viewerTrigger.current = null;
+    (trigger?.isConnected ? trigger : searchInput.current)?.focus();
+  }
+  function closeComposer() {
+    setComposer(null);
+    addTextButton.current?.focus();
   }
   const cached = query.trim()
     ? undefined
@@ -418,24 +468,49 @@ export function ArtifactsPanel({
           <div
             className="artifact-drop"
             role="group"
-            aria-label="Add to artifacts"
+            aria-label="Add files or text"
           >
             <p>
-              Drop files here or paste with <kbd>{shortcut}</kbd>.
+              Drop files here or paste with <kbd>{shortcut}</kbd>. HTML files
+              save to Pages.
             </p>
             <div className="artifact-drop-actions">
               <Button variant="outline" onClick={() => void pasteButton()}>
                 <ClipboardPaste size={15} />
                 Paste
               </Button>
+              <div className="flex grow">
+                <Button
+                  variant="default"
+                  className="rounded-e-none"
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Upload size={15} />
+                  Upload
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="size-11 flex-none! rounded-s-none"
+                      aria-label="Upload options"
+                    >
+                      <ChevronDown size={15} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
+                      className="min-h-11"
+                      onSelect={() => artifactFileInput.current?.click()}
+                    >
+                      Keep HTML as artifact
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
               <Button
-                variant="default"
-                onClick={() => fileInput.current?.click()}
-              >
-                <Upload size={15} />
-                Upload
-              </Button>
-              <Button
+                ref={addTextButton}
                 variant="outline"
                 onClick={() => setComposer(composer ?? "")}
               >
@@ -453,6 +528,50 @@ export function ArtifactsPanel({
                 e.target.value = "";
               }}
             />
+            <input
+              ref={artifactFileInput}
+              type="file"
+              accept=".html,.htm,.xhtml,text/html,application/xhtml+xml"
+              multiple
+              hidden
+              onChange={(e) => {
+                save([...(e.target.files ?? [])], true);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <div role="status">
+            {savedPages.length > 0 && (
+              <div className="mt-3 flex items-start justify-between gap-2 text-sm text-muted-foreground">
+                <div className="min-w-0">
+                  <p>Saved to private Pages:</p>
+                  <ul className="flex flex-wrap gap-x-3 gap-y-1">
+                    {savedPages.map((page) => (
+                      <li key={page.id} className="min-w-0">
+                        <a
+                          href={pagePath(page.id)}
+                          target="_blank"
+                          rel="noopener"
+                          className="wrap-anywhere text-foreground underline underline-offset-4"
+                        >
+                          {page.title}
+                          <span className="sr-only"> (opens in a new tab)</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-11 shrink-0"
+                  aria-label="Dismiss saved Pages"
+                  onClick={() => setSavedPages([])}
+                >
+                  <X size={14} />
+                </Button>
+              </div>
+            )}
           </div>
           {composer !== null && (
             <form
@@ -461,7 +580,7 @@ export function ArtifactsPanel({
                 e.preventDefault();
                 if (!composer.trim()) return;
                 save([composer]);
-                setComposer(null);
+                closeComposer();
               }}
             >
               <Textarea
@@ -476,11 +595,7 @@ export function ArtifactsPanel({
                 <Button type="submit" disabled={!composer.trim()}>
                   Save
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setComposer(null)}
-                >
+                <Button type="button" variant="ghost" onClick={closeComposer}>
                   Cancel
                 </Button>
               </div>
@@ -497,26 +612,48 @@ export function ArtifactsPanel({
                   )}
                   <span>{job.label}</span>
                   <em role={job.error ? "alert" : undefined}>
-                    {job.error || "Saving…"}
+                    {job.checkPages ? (
+                      <>
+                        Couldn’t confirm the Page was saved. Check{" "}
+                        <a
+                          href="/pages"
+                          target="_blank"
+                          rel="noopener"
+                          className="text-foreground underline underline-offset-4"
+                        >
+                          Pages
+                          <span className="sr-only"> (opens in a new tab)</span>
+                        </a>{" "}
+                        before uploading it again.
+                      </>
+                    ) : job.error ? (
+                      job.error
+                    ) : job.destination === "page" ? (
+                      "Saving to Pages…"
+                    ) : (
+                      "Saving…"
+                    )}
                   </em>
                   {job.error && (
                     <>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setJobs((list) =>
-                            list.map((entry) =>
-                              entry.id === job.id
-                                ? { ...entry, error: undefined }
-                                : entry,
-                            ),
-                          );
-                          chain.current = chain.current.then(() => run(job));
-                        }}
-                      >
-                        Retry
-                      </Button>
+                      {!job.checkPages && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setJobs((list) =>
+                              list.map((entry) =>
+                                entry.id === job.id
+                                  ? { ...entry, error: undefined }
+                                  : entry,
+                              ),
+                            );
+                            chain.current = chain.current.then(() => run(job));
+                          }}
+                        >
+                          Retry
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -574,6 +711,7 @@ export function ArtifactsPanel({
               <div className="task-search">
                 <Search size={15} aria-hidden="true" />
                 <Input
+                  ref={searchInput}
                   aria-label="Search artifacts"
                   placeholder="Search artifacts…"
                   value={query}
@@ -617,7 +755,7 @@ export function ArtifactsPanel({
               </Button>
             </div>
           )}
-          {rows === undefined && !error ? (
+          {loading && !visible.length && !error ? (
             <LoadingState
               kind={layout === "grid" ? "gallery" : "artifact-list"}
               label="Loading artifacts"
@@ -630,7 +768,9 @@ export function ArtifactsPanel({
                   <li key={item.id} className={`artifact-card is-${item.kind}`}>
                     <button
                       className="artifact-open"
-                      onClick={() => setViewing(item.id)}
+                      onClick={(event) =>
+                        openArtifact(item.id, event.currentTarget)
+                      }
                       aria-label={`Open ${label}`}
                     >
                       <ArtifactPreview
@@ -650,6 +790,7 @@ export function ArtifactsPanel({
                             variant="ghost"
                             size="icon"
                             className="artifact-menu"
+                            id={`artifact-actions-${item.id}`}
                             aria-label={`Actions for ${label}`}
                           >
                             <MoreHorizontal size={16} />
@@ -669,7 +810,14 @@ export function ArtifactsPanel({
                             Schedule
                           </DropdownMenuItem>
                           <DropdownMenuItem
-                            onSelect={() => setViewing(item.id)}
+                            onSelect={() =>
+                              openArtifact(
+                                item.id,
+                                document.getElementById(
+                                  `artifact-actions-${item.id}`,
+                                ),
+                              )
+                            }
                           >
                             <Search size={15} />
                             Open
@@ -704,7 +852,7 @@ export function ArtifactsPanel({
                 );
               })}
             </ArtifactGallery>
-          ) : (
+          ) : !error ? (
             <div className="tasks-empty">
               {query ? (
                 <Search size={28} strokeWidth={1.5} />
@@ -718,7 +866,7 @@ export function ArtifactsPanel({
                   : "Paste a screenshot or drop a file to start your collection."}
               </p>
             </div>
-          )}
+          ) : null}
           {hasMore && rows !== undefined && (
             <div className="list-continuation">
               <Button
@@ -737,7 +885,9 @@ export function ArtifactsPanel({
       </div>
       <ArtifactViewer
         id={viewing}
+        onPendingChange={onViewerPendingChange}
         onClose={() => setViewing(null)}
+        onRestoreFocus={restoreViewerFocus}
         onChange={changed}
         onDeleted={removed}
       />

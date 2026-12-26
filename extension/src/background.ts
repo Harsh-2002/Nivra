@@ -1,7 +1,7 @@
 import { PairingError, connectInBrowser } from "./pairing.js";
 import { setConnectState } from "./storage.js";
 import { ApiError, api, friendlyError, type CaptureResult } from "./api.js";
-import { savablePage } from "./page.js";
+import { looksSensitive, savablePage } from "./page.js";
 import { getConnection } from "./storage.js";
 
 const menus = [
@@ -58,6 +58,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   );
   if (!page) {
     flash(tabId, false, "Only web pages (http or https) can be saved.");
+    return;
+  }
+  if (looksSensitive(page.url)) {
+    flash(tabId, false, "Private address not saved. Review it before saving.");
     return;
   }
   const passage =

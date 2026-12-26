@@ -79,6 +79,8 @@ const Editor = dynamic(() => import("./editor"), {
 });
 type Props = {
   initial: Note;
+  writingStart: { trigger: Element | null } | null;
+  onWritingStart: () => void;
   focusTerms?: string[];
   onCapture: () => void;
   onCreateTag: (trigger: HTMLButtonElement | null) => void;
@@ -94,6 +96,8 @@ type Props = {
 };
 export function NotePane({
   initial,
+  writingStart,
+  onWritingStart,
   focusTerms,
   onCapture,
   onCreateTag,
@@ -133,6 +137,7 @@ export function NotePane({
   const mounted = useRef(true);
   const blocked = useRef(false);
   const tools = useRef<EditorTools | null>(null);
+  const initialWritingFocus = useRef(writingStart);
   const uploadRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const [taskDraft, setTaskDraft] = useState<{
@@ -195,9 +200,19 @@ export function NotePane({
       });
     return () => controller.abort();
   }, [note.id, note.trashedAt]);
-  const setTools = useCallback((value: EditorTools) => {
-    tools.current = value;
-  }, []);
+  const setTools = useCallback(
+    (value: EditorTools) => {
+      tools.current = value;
+      const pending = initialWritingFocus.current;
+      if (!pending) return;
+      initialWritingFocus.current = null;
+      const focused = document.activeElement;
+      if (focused === document.body || focused === pending.trigger)
+        value.focusBody();
+      onWritingStart();
+    },
+    [onWritingStart],
+  );
   const flush = useCallback(async (): Promise<boolean> => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
@@ -699,7 +714,19 @@ export function NotePane({
           <span>{error} Your edits are still here.</span>
           <div>
             {state !== "conflict" && (
-              <Button size="sm" variant="outline" onClick={() => void flush()}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void flush().then((saved) => {
+                    if (!saved) return;
+                    requestAnimationFrame(() => {
+                      if (document.activeElement === document.body)
+                        titleRef.current?.focus({ preventScroll: true });
+                    });
+                  });
+                }}
+              >
                 Try again
               </Button>
             )}
@@ -741,7 +768,10 @@ export function NotePane({
             variant="ghost"
             size="icon-sm"
             aria-label="Dismiss linked task message"
-            onClick={() => setTaskLinkError("")}
+            onClick={() => {
+              setTaskLinkError("");
+              noteActionsRef.current?.focus({ preventScroll: true });
+            }}
           >
             <X size={15} />
           </Button>
@@ -1059,6 +1089,20 @@ export function NotePane({
                 onChange={(e) =>
                   change({ title: e.target.value.replaceAll("\n", " ") })
                 }
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== "Enter" ||
+                    event.nativeEvent.isComposing ||
+                    event.altKey ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.shiftKey ||
+                    !tools.current
+                  )
+                    return;
+                  event.preventDefault();
+                  tools.current.focusBody();
+                }}
                 placeholder="Untitled"
                 maxLength={300}
                 disabled={!!note.trashedAt || taskMutationPending}

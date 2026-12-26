@@ -843,15 +843,13 @@ export default async function verifyOverview(page, phase, options = {}) {
       .locator(".overview-task-link")
       .filter({ hasText: title })
       .click();
-    await page
-      .getByRole("textbox", { name: "Search tasks", exact: true })
-      .waitFor();
+    const taskDetails = page.getByRole("dialog", { name: "Task details" });
+    await taskDetails.waitFor();
     check(
-      (await page
-        .getByRole("textbox", { name: "Search tasks", exact: true })
-        .inputValue()) === title,
-      "Task quick access locates the selected task",
+      await taskDetails.getByText(title, { exact: true }).isVisible(),
+      "Task quick access opens the selected task directly",
     );
+    await page.keyboard.press("Escape");
     await back();
     await overview
       .getByRole("button", { name: "Add task", exact: true })

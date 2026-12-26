@@ -17,7 +17,7 @@ import {
   type CalendarItem,
   type CalendarRange,
 } from "@/lib/calendar";
-import { localDate, validDate } from "@/lib/dates";
+import { formatTime, localDate, validDate } from "@/lib/dates";
 import { api, downloadRequest } from "@/lib/client";
 import type { Task } from "@/lib/types";
 import { useCompletion } from "@/lib/completion-client";
@@ -108,12 +108,16 @@ export function CalendarPanel({
 }) {
   const [route, setRoute] = useState(initialRoute),
     [data, setData] = useState<CalendarRange | null>(null),
-    [agenda, setAgenda] = useState<CalendarRange | null>(null),
+    [loadedAgenda, setLoadedAgenda] = useState<{
+      key: string;
+      data: CalendarRange;
+    } | null>(null),
     [taskMode, setTaskMode] = useState<"unscheduled" | "overdue" | null>(null),
     [taskPage, setTaskPage] = useState<TaskPage | null>(null),
     [taskPageLoading, setTaskPageLoading] = useState(false),
     [taskPageError, setTaskPageError] = useState(""),
     [taskPageRequest, setTaskPageRequest] = useState(0),
+    [loadingMore, setLoadingMore] = useState(false),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [completed, setCompleted] = useState(false),
@@ -142,6 +146,8 @@ export function CalendarPanel({
     [exportError, setExportError] = useState(""),
     [refresh, setRefresh] = useState(0);
   const monthGrid = useRef<HTMLDivElement>(null);
+  const newEventButton = useRef<HTMLButtonElement>(null);
+  const dialogTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const grid = monthGrid.current;
     if (!grid) return;
@@ -162,7 +168,31 @@ export function CalendarPanel({
   const confirm = useConfirm(),
     dirty = useRef(false),
     cache = useRef(new Map<string, CalendarRange>()),
-    taskPageMode = useRef<string | null>(null);
+    taskPageMode = useRef<string | null>(null),
+    moreRequest = useRef<AbortController | null>(null);
+  const agendaParams = useMemo(
+    () =>
+      new URLSearchParams({
+        from: route.date,
+        to: addDays(route.date, 1),
+        timezone: zone,
+        mode: route.mode,
+        limit: "50",
+        includeCompleted: completed ? "1" : "0",
+      }).toString(),
+    [route.date, route.mode, zone, completed],
+  );
+  const agenda = loadedAgenda?.key === agendaParams ? loadedAgenda.data : null;
+  const taskPageUrl = taskMode
+    ? `calendar/tasks?mode=${taskMode}&date=${localDate()}`
+    : "";
+  useEffect(
+    () => () => {
+      moreRequest.current?.abort();
+      moreRequest.current = null;
+    },
+    [agendaParams, taskPageUrl, taskPageRequest, refresh, route.view],
+  );
   const setDirty = useCallback((value: boolean) => {
     dirty.current = value;
   }, []);
@@ -225,30 +255,29 @@ export function CalendarPanel({
   }, [from, to, zone, route.mode, refresh, completed, route.view]);
   useEffect(() => {
     const abort = new AbortController();
-    void api<CalendarRange>(
-      `calendar/range?${new URLSearchParams({ from: route.date, to: addDays(route.date, 1), timezone: zone, mode: route.mode, limit: "50", includeCompleted: completed ? "1" : "0" })}`,
-      { signal: abort.signal },
-    )
-      .then(setAgenda)
+    void api<CalendarRange>(`calendar/range?${agendaParams}`, {
+      signal: abort.signal,
+    })
+      .then((value) => {
+        if (!abort.signal.aborted)
+          setLoadedAgenda({ key: agendaParams, data: value });
+      })
       .catch((e) => {
         if (!abort.signal.aborted) setError((e as Error).message);
       });
     return () => abort.abort();
-  }, [route.date, route.mode, zone, refresh, completed]);
+  }, [agendaParams, refresh]);
   useEffect(() => {
-    if (!taskMode) return;
+    if (!taskPageUrl) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      if (taskPageMode.current !== taskMode) {
-        taskPageMode.current = taskMode;
+      if (taskPageMode.current !== taskPageUrl) {
+        taskPageMode.current = taskPageUrl;
         setTaskPage(null);
       }
       setTaskPageLoading(true);
       setTaskPageError("");
-      void api<TaskPage>(
-        `calendar/tasks?mode=${taskMode}&date=${localDate()}`,
-        { signal: abort.signal },
-      )
+      void api<TaskPage>(taskPageUrl, { signal: abort.signal })
         .then((page) => {
           if (abort.signal.aborted) return;
           setTaskPage(page);
@@ -265,7 +294,53 @@ export function CalendarPanel({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [taskMode, taskPageRequest, refresh]);
+  }, [taskPageUrl, taskPageRequest, refresh]);
+  async function loadMore() {
+    if (moreRequest.current) return;
+    const page = taskMode ? taskPage : agenda;
+    if (page?.nextOffset == null) return;
+
+    const controller = new AbortController();
+    moreRequest.current = controller;
+    setLoadingMore(true);
+    setError("");
+    try {
+      if (taskMode) {
+        const value = await api<TaskPage>(
+          `${taskPageUrl}&offset=${page.nextOffset}`,
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        setTaskPage((current) =>
+          current === page
+            ? { ...value, items: [...current.items, ...value.items] }
+            : current,
+        );
+      } else {
+        const value = await api<CalendarRange>(
+          `calendar/range?${agendaParams}&offset=${page.nextOffset}`,
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        setLoadedAgenda((current) =>
+          current?.data === page
+            ? {
+                key: agendaParams,
+                data: {
+                  ...value,
+                  items: [...current.data.items, ...value.items],
+                },
+              }
+            : current,
+        );
+      }
+    } catch (cause) {
+      if (!controller.signal.aborted) setError((cause as Error).message);
+    } finally {
+      if (moreRequest.current === controller) moreRequest.current = null;
+      if (!moreRequest.current) setLoadingMore(false);
+    }
+  }
   useCompletion(undefined, (change) => {
     setRefresh((value) => value + 1);
     const id = editor?.event?.id;
@@ -308,8 +383,20 @@ export function CalendarPanel({
     window.history.replaceState(null, "", url);
     window.dispatchEvent(new Event("nivra:route-updated"));
   };
+  function rememberDialogTrigger() {
+    const active = document.activeElement;
+    dialogTrigger.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+  }
+  function restoreDialogFocus(event: Event) {
+    event.preventDefault();
+    const trigger = dialogTrigger.current;
+    dialogTrigger.current = null;
+    (trigger?.isConnected ? trigger : newEventButton.current)?.focus();
+  }
   async function open(item: CalendarItem) {
     if (item.type === "task") {
+      rememberDialogTrigger();
       setBusy(true);
       setError("");
       try {
@@ -327,6 +414,7 @@ export function CalendarPanel({
       onOpenItem(item);
       return;
     }
+    rememberDialogTrigger();
     setBusy(true);
     setError("");
     try {
@@ -344,6 +432,7 @@ export function CalendarPanel({
     }
   }
   async function scheduleTask(item: CalendarItem) {
+    rememberDialogTrigger();
     setBusy(true);
     setError("");
     try {
@@ -418,6 +507,7 @@ export function CalendarPanel({
           "This event changed elsewhere. Refresh the calendar before moving it.",
         );
       if (event.recurrence) {
+        rememberDialogTrigger();
         setEditor({
           event,
           occurrence: item.occurrence,
@@ -454,6 +544,7 @@ export function CalendarPanel({
     }
   }
   function openCalendarExport() {
+    rememberDialogTrigger();
     setExportFrom(from);
     setExportThrough(addDays(to, -1));
     setExportError("");
@@ -537,18 +628,20 @@ export function CalendarPanel({
       onClick={() => void open(item)}
       disabled={busy}
     >
-      <span
-        className={`schedule-entry-time ${item.id.startsWith("form-responses:") ? "schedule-entry-count" : ""}`}
-      >
-        {item.startAt && item.label === "Event"
-          ? new Date(item.startAt).toLocaleTimeString(undefined, {
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : item.type === "event"
-            ? "All day"
-            : item.label}
-      </span>
+      {(item.type !== "task" || route.mode !== "planning") && (
+        <span
+          className={`schedule-entry-time ${item.id.startsWith("form-responses:") ? "schedule-entry-count" : ""}`}
+        >
+          {item.startAt && item.label === "Event"
+            ? new Date(item.startAt).toLocaleTimeString(undefined, {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : item.type === "event"
+              ? "All day"
+              : item.label}
+        </span>
+      )}
       <span>
         <strong>{item.title}</strong>
         <small>
@@ -557,6 +650,9 @@ export function CalendarPanel({
             : item.id.startsWith("form-responses:")
               ? "Form"
               : item.label}
+          {item.type === "task" && route.mode === "planning" && item.startAt
+            ? ` · ${formatTime(item.startAt)}${item.endAt ? ` – ${formatTime(item.endAt)}` : ""}`
+            : ""}
           {item.completed ? " · Completed" : ""}
         </small>
       </span>
@@ -569,6 +665,7 @@ export function CalendarPanel({
         <Button
           variant="outline"
           className="planning-agenda-schedule"
+          aria-label={`${item.startAt ? "Move time for" : "Schedule"} ${item.title}`}
           disabled={busy}
           onClick={() => void scheduleTask(item)}
         >
@@ -658,16 +755,23 @@ export function CalendarPanel({
                 ["year", "Year"],
               ]}
             />
-            <Button onClick={() => setEditor({ event: null })}>
+            <Button
+              ref={newEventButton}
+              onClick={() => {
+                rememberDialogTrigger();
+                setEditor({ event: null });
+              }}
+            >
               <Plus size={16} />
               New event
             </Button>
             {route.mode === "planning" && (
               <Button
                 variant="outline"
-                onClick={() =>
-                  setTaskDialog({ date: route.date, time: "09:00" })
-                }
+                onClick={() => {
+                  rememberDialogTrigger();
+                  setTaskDialog({ date: route.date, time: "09:00" });
+                }}
               >
                 <CalendarDays size={16} />
                 New task
@@ -904,7 +1008,10 @@ export function CalendarPanel({
                   items={(data?.items ?? []).filter(visible)}
                   timezone={zone}
                   onOpen={(item) => void open(item)}
-                  onEmptySlot={(date, time) => setTaskDialog({ date, time })}
+                  onEmptySlot={(date, time) => {
+                    rememberDialogTrigger();
+                    setTaskDialog({ date, time });
+                  }}
                   onMove={(item, startAt, endAt, kind) =>
                     void moveItem(item, startAt, endAt, kind)
                   }
@@ -995,6 +1102,7 @@ export function CalendarPanel({
                             <Button
                               variant="outline"
                               onClick={() => {
+                                rememberDialogTrigger();
                                 navigate({ date: day });
                                 setEditor({ event: null });
                               }}
@@ -1031,32 +1139,10 @@ export function CalendarPanel({
                 route.view !== "week" && (
                   <Button
                     variant="outline"
-                    onClick={() => {
-                      void api<CalendarRange>(
-                        `calendar/range?${new URLSearchParams({
-                          from: route.date,
-                          to: addDays(route.date, 1),
-                          timezone: zone,
-                          mode: route.mode,
-                          limit: "50",
-                          includeCompleted: completed ? "1" : "0",
-                          offset: String(agenda.nextOffset),
-                        })}`,
-                      )
-                        .then((value) =>
-                          setAgenda((current) =>
-                            current
-                              ? {
-                                  ...value,
-                                  items: [...current.items, ...value.items],
-                                }
-                              : value,
-                          ),
-                        )
-                        .catch((e) => setError((e as Error).message));
-                    }}
+                    aria-disabled={loadingMore}
+                    onClick={() => void loadMore()}
                   >
-                    Load more
+                    {loadingMore ? "Loading…" : "Load more"}
                   </Button>
                 )}
               {taskMode &&
@@ -1064,24 +1150,10 @@ export function CalendarPanel({
                 taskPage?.nextOffset !== undefined && (
                   <Button
                     variant="outline"
-                    onClick={() => {
-                      void api<TaskPage>(
-                        `calendar/tasks?mode=${taskMode}&date=${localDate()}&offset=${taskPage.nextOffset}`,
-                      )
-                        .then((value) =>
-                          setTaskPage((current) =>
-                            current
-                              ? {
-                                  ...value,
-                                  items: [...current.items, ...value.items],
-                                }
-                              : value,
-                          ),
-                        )
-                        .catch((e) => setError((e as Error).message));
-                    }}
+                    aria-disabled={loadingMore || taskPageLoading}
+                    onClick={() => !taskPageLoading && void loadMore()}
                   >
-                    Load more tasks
+                    {loadingMore ? "Loading…" : "Load more tasks"}
                   </Button>
                 )}
             </section>
@@ -1122,6 +1194,7 @@ export function CalendarPanel({
           zone={zone}
           onDirty={setDirty}
           onClose={closeEditor}
+          onCloseAutoFocus={restoreDialogFocus}
           onSaved={() => {
             closeEditor();
             setRefresh((value) => value + 1);
@@ -1136,6 +1209,7 @@ export function CalendarPanel({
           task={taskDialog.task}
           onDirty={setDirty}
           onClose={() => setTaskDialog(null)}
+          onCloseAutoFocus={restoreDialogFocus}
           onSaved={() => {
             setTaskDialog(null);
             setRefresh((value) => value + 1);
@@ -1147,6 +1221,7 @@ export function CalendarPanel({
           key={detailTask.id}
           task={detailTask}
           onClose={() => setDetailTask(null)}
+          onCloseAutoFocus={restoreDialogFocus}
           onDirty={setDirty}
           onSaved={(task) => {
             setDetailTask(task);
@@ -1173,7 +1248,10 @@ export function CalendarPanel({
           if (!exportBusy) setExportOpen(open);
         }}
       >
-        <DialogContent className="planning-export-dialog sm:max-w-none">
+        <DialogContent
+          className="planning-export-dialog sm:max-w-none"
+          onCloseAutoFocus={restoreDialogFocus}
+        >
           <DialogTitle>Export calendar</DialogTitle>
           <DialogDescription>
             Download an iCalendar snapshot. Reminders are not included.
