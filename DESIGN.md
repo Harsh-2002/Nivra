@@ -161,7 +161,7 @@ On narrower screens the lead and section headings step down, while body copy and
 
 ## Layout
 
-Content sits in a centered container capped at 1140px. The desktop page pairs columns for the introduction, ownership details and setup. The product gallery groups workspace screens into Write, Plan, Collect and Connect, with feature tabs that swap one full-width screenshot and its description. Smart tagging and semantic search remain separate full-width demonstrations below the gallery. Intermediate widths tighten the side gutters before content grids stack for mobile. Sections have measured separation, while controls stay compact.
+Content sits in a centered container capped at 1140px. The desktop page pairs columns for the introduction, ownership details and setup. A short text section introduces Books, Pages and the browser extension before the product gallery. The gallery groups workspace screens into Write, Plan, Collect and Connect, with feature tabs that swap one full-width screenshot and its description. Smart tagging and semantic search remain separate full-width demonstrations below the gallery. Intermediate widths tighten the side gutters before content grids stack for mobile. Sections have measured separation, while controls stay compact.
 
 The implemented responsive breakpoints are 1000px, 760px, 600px, and 360px. The page begins with the Nivra wordmark and hero; theme control sits in the footer. At 760px the main two-column groups become single-column. At 600px screenshot frames use portrait captures at their natural mobile ratio; at 360px gutters and action gaps tighten again. The screenshot manifest records native capture and delivered asset dimensions.
 

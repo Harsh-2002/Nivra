@@ -3,6 +3,8 @@ import "../styles/site.css";
 const base = import.meta.env.BASE_URL;
 const asset = (name: string) => `${base}${name}`;
 const repository = "https://github.com/Harsh-2002/Nivra";
+const description =
+  "Nivra is an open-source, self-hosted workspace for notes, journals, tasks, books, bookmarks and interactive HTML pages.";
 const workflowGroups = [
   {
     id: "write",
@@ -12,14 +14,14 @@ const workflowGroups = [
         id: "notes",
         label: "Notes",
         title: "Give an idea somewhere to grow.",
-        copy: "Keep thoughts, references and drawings together in notes you can return to.",
+        copy: "Write rich-text notes, start from reusable templates and keep linked tasks, drawings and attachments beside your writing.",
         alt: "Nivra note editor showing a native pollinator field guide with seasonal care notes.",
       },
       {
         id: "journals",
         label: "Journals",
-        title: "Make room for a daily thought.",
-        copy: "Keep dated entries close to the notes, plans and moments they belong with.",
+        title: "Make time to reflect.",
+        copy: "Keep daily, weekly or monthly entries in a journal of their own.",
         alt: "Nivra journal view showing dated entries and a selected daily reflection.",
       },
       {
@@ -40,7 +42,7 @@ const workflowGroups = [
         id: "published-note",
         label: "Published notes",
         title: "Share a note when it is ready.",
-        copy: "Publish a focused page and give people a simple link to read it.",
+        copy: "Share a saved revision of a note by link. Later edits stay private until you publish them.",
         alt: "A published Nivra note displayed as a clean public reading page.",
       },
     ],
@@ -53,7 +55,7 @@ const workflowGroups = [
         id: "tasks",
         label: "Tasks",
         title: "Keep the next step close.",
-        copy: "Capture tasks, set due dates and keep the open work easy to scan.",
+        copy: "Set due dates, break work into checklists and make tasks repeat.",
         alt: "Nivra tasks list with open tasks, due dates and completion controls.",
       },
       {
@@ -66,8 +68,8 @@ const workflowGroups = [
       {
         id: "calendar",
         label: "Calendar",
-        title: "Make a little room for what matters.",
-        copy: "See dated tasks and events together, with reminders to bring you back.",
+        title: "See what’s coming up.",
+        copy: "See scheduled tasks and events together, and set push reminders for what matters.",
         alt: "Nivra calendar with dated tasks and events across the month.",
       },
     ],
@@ -80,21 +82,21 @@ const workflowGroups = [
         id: "bookmarks",
         label: "Bookmarks",
         title: "Keep useful links within reach.",
-        copy: "Save a page with its title and context, then find it alongside your notes.",
+        copy: "Save links with previews, group them in collections and mark what you’ve read.",
         alt: "Nivra bookmarks view with saved links, collections and page descriptions.",
       },
       {
         id: "artifacts",
         label: "Artifacts",
         title: "Keep files and fragments together.",
-        copy: "Save screenshots, documents, text and files in one searchable library.",
+        copy: "Keep original files together. Background OCR makes text in supported images searchable alongside extracted PDF text.",
         alt: "Nivra artifacts gallery showing document, image, text and file items.",
       },
       {
         id: "forms",
         label: "Forms",
-        title: "Make space for other perspectives.",
-        copy: "Build a simple form, choose its fields and share it when it is ready.",
+        title: "Ask for what you need.",
+        copy: "Build a form with text, choices, amounts and file uploads. Publish it when it’s ready to share.",
         alt: "Nivra form builder showing the Seedling exchange sign-up form with a required name field.",
       },
       {
@@ -108,7 +110,7 @@ const workflowGroups = [
         id: "form-responses",
         label: "Responses",
         title: "See what came back.",
-        copy: "Review individual submissions, inspect their details and export the results.",
+        copy: "Review individual submissions and summaries, then export results as CSV or JSON.",
         alt: "Nivra form responses view showing submitted answers and response details.",
       },
       {
@@ -142,14 +144,14 @@ const workflowGroups = [
         id: "account-security",
         label: "Account security",
         title: "Keep your access in your hands.",
-        copy: "Review your sign-in methods, recovery options and device notifications.",
+        copy: "Sign in with a passkey or password. Enable two-factor authentication and keep a recovery code.",
         alt: "Nivra Account settings showing sign-in methods, passkeys, recovery and notification controls.",
       },
       {
         id: "mcp",
         label: "MCP",
         title: "Let your tools work with your workspace.",
-        copy: "Connect compatible agents with the access you choose for them.",
+        copy: "Connect compatible agents using OAuth or an API key. Choose read-only or read and write access, and revoke it in Settings.",
         alt: "Nivra MCP settings showing the server endpoint, client setup instructions and API-key controls.",
       },
       {
@@ -210,10 +212,7 @@ const command =
       media="(prefers-color-scheme: dark)"
     />
     <title>Nivra — Your thoughts, together.</title>
-    <meta
-      name="description"
-      content="A quiet, self-hosted workspace for your notes, journals, tasks, bookmarks and files. Write, plan and keep the things that matter together."
-    />
+    <meta name="description" content={description} />
     <link rel="canonical" href="https://harsh-2002.github.io/Nivra/" />
     <link rel="icon" href={asset("icon.svg")} type="image/svg+xml" />
     <link
@@ -225,10 +224,7 @@ const command =
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Nivra — Your thoughts, together." />
-    <meta
-      property="og:description"
-      content="A quiet workspace for your notes, plans and ideas. Open source. Self-hosted. Yours."
-    />
+    <meta property="og:description" content={description} />
     <meta property="og:url" content="https://harsh-2002.github.io/Nivra/" />
     <meta
       property="og:image"
@@ -263,8 +259,8 @@ const command =
           </h1>
           <div class="hero-detail">
             <p>
-              A quiet workspace for your notes, plans and ideas. All connected.
-              All on your own server.
+              Write notes, plan your days, keep a reading library and make pages
+              of your own. One quiet workspace on your server.
             </p>
             <div class="hero-actions">
               <a class="button primary" href="#start">
@@ -273,10 +269,10 @@ const command =
                   <path d="M5 12h14m-6-6 6 6-6 6" />
                 </svg>
               </a>
-              <a class="text-link" href={repository}>
-                View on GitHub
+              <a class="text-link" href="#features">
+                Explore Nivra
                 <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="M7 17 17 7M7 7h10v10" />
+                  <path d="M12 5v14m-6-6 6 6 6-6" />
                 </svg>
               </a>
             </div>
@@ -343,6 +339,47 @@ const command =
         </figure>
       </section>
       <section
+        class="workspace-features container"
+        id="features"
+        aria-labelledby="features-title"
+      >
+        <h2 id="features-title">Read, make and save.</h2>
+        <dl class="feature-list">
+          <div id="books">
+            <dt>Books</dt>
+            <dd>
+              Bring PDF, EPUB, Markdown, plain text, HTML, DOCX and CBZ into
+              your private library. Pick up where you left off, highlight
+              passages and add reading notes.
+            </dd>
+          </div>
+          <div id="pages">
+            <dt>Pages</dt>
+            <dd>
+              Paste or drop self-contained HTML to preview an interactive page
+              privately. HTML uploads go to Pages by default; in Books you can
+              choose a reading copy. Publish a snapshot to share it by link, or
+              unpublish it to revoke the link.
+            </dd>
+          </div>
+          <div>
+            <dt>Browser extension</dt>
+            <dd>
+              Save the current page in one click from Chrome, Edge or Brave.
+              Nivra tells you if the bookmark is already saved, and you can add
+              a note or tags.
+              <br />
+              <a class="text-link" href={`${repository}#browser-extension`}>
+                Set up the extension
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M7 17 17 7M7 7h10v10" />
+                </svg>
+              </a>
+            </dd>
+          </div>
+        </dl>
+      </section>
+      <section
         class="product container"
         id="product"
         aria-labelledby="product-title"
@@ -353,11 +390,7 @@ const command =
             <br />
             to something real.
           </h2>
-          <p>
-            Write it down. Find the next step.
-            <br />
-            Keep the context close.
-          </p>
+          <p>Explore how writing, planning and gathering fit together.</p>
         </div>
         <div
           class="workflow-group-tabs"
@@ -470,7 +503,7 @@ const command =
         <div class="connections-heading">
           <h2 id="connections-title">Keep the thread.</h2>
           <p>
-            Smart tagging and semantic search are previews on main, shown with
+            Smart tagging and semantic search are optional previews, shown with
             demonstration content.
           </p>
         </div>
@@ -521,35 +554,6 @@ const command =
         </div>
       </section>
       <section
-        class="workspace-features container"
-        aria-labelledby="features-title"
-      >
-        <h2 id="features-title">Everything has a place.</h2>
-        <dl class="feature-list">
-          <div>
-            <dt>Write and share</dt>
-            <dd>
-              Notes, journals, drawings and published pages. Save bookmarks,
-              screenshots and documents alongside them.
-            </dd>
-          </div>
-          <div>
-            <dt>Plan and collect</dt>
-            <dd>
-              Tasks, Kanban boards and calendar events with reminders. Share
-              forms, review responses and restore deleted items.
-            </dd>
-          </div>
-          <div>
-            <dt>Find and connect</dt>
-            <dd>
-              Tags, favorites, smart tagging and semantic search. Connect agents
-              with MCP, use the API, or add Nivra to your device.
-            </dd>
-          </div>
-        </dl>
-      </section>
-      <section
         class="ownership container"
         id="yours"
         aria-labelledby="ownership-title"
@@ -570,22 +574,22 @@ const command =
           <div>
             <dt>Your server. Your choice.</dt>
             <dd>
-              Store files locally or in S3. Choose encryption at rest during
-              setup.
+              Store files locally or in S3. Encryption at rest is on by default
+              when you set up Nivra.
             </dd>
           </div>
           <div>
-            <dt>Bring your tools along.</dt>
+            <dt>Open it from your home screen.</dt>
             <dd>
-              Connect an AI agent through MCP, with read or read and write
-              access.
+              Use Nivra in your browser or install it as a web app on supported
+              devices. Your workspace needs a connection.
             </dd>
           </div>
           <div>
             <dt>Keep a way out.</dt>
             <dd>
-              Export your work and take full backups. Your workspace is yours to
-              keep.
+              Export your notes or take an encrypted backup of your entire
+              workspace, including files.
             </dd>
           </div>
         </dl>
@@ -598,8 +602,8 @@ const command =
             some space.
           </h2>
           <p>
-            This command is for the updated image after release. Until then,
-            follow the source-build instructions in the quick start.
+            Use the Docker command below once the updated image is available.
+            The quick start also covers Compose, source builds and upgrades.
           </p>
           <a class="text-link" href={`${repository}#get-started-with-docker`}>
             Read the quick start

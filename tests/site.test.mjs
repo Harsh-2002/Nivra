@@ -86,6 +86,8 @@ test("all local page assets exist under the project base", () => {
   assert.doesNotMatch(html, /overview-dark-960|notes-light-960|board-light/);
 });
 test("public links and metadata target the website or application repository", () => {
+  for (const [, target] of html.matchAll(/href="#([^"]+)"/g))
+    assert.ok(html.includes(` id="${target}"`), `Missing #${target}`);
   const allowed = new Set(["github.com", "harsh-2002.github.io"]);
   for (const match of html.matchAll(/https:\/\/[^\s"'<>]+/g))
     assert.ok(
