@@ -148,6 +148,10 @@ try {
   );
   await widthSelector.click();
   await page.getByRole("option", { name: "Full width", exact: true }).click();
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("aria-label") === "Preview width",
+  );
   const open = page.getByRole("button", { name: "Full screen", exact: true });
   const immersive = page.getByRole("dialog", {
     name: "Full screen page preview",

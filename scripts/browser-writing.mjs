@@ -287,8 +287,20 @@ try {
 
       if (width === widths[0]) {
         await page.goto(`${base}/notes`);
+        await settle(page);
         const search = page.getByRole("textbox", { name: "Search notes" });
+        const searchResponse = page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return (
+            url.pathname === "/api/v1/notes" &&
+            url.searchParams.get("q") === stamp
+          );
+        });
         await search.fill(stamp);
+        assert.ok(
+          (await searchResponse).ok(),
+          "The filtered Notes list should load",
+        );
         const row = page
           .locator(".note-list-item")
           .filter({ hasText: note.title });
@@ -298,11 +310,11 @@ try {
         await page.waitForFunction(
           () => !new URL(location.href).searchParams.has("note"),
         );
-        await row.waitFor();
-        assert.equal(await search.inputValue(), stamp);
-        await page.waitForFunction(() =>
-          document.activeElement?.classList.contains("note-list-item"),
+        await page.waitForFunction(
+          (id) => document.activeElement?.getAttribute("data-note-id") === id,
+          note.id,
         );
+        assert.equal(await search.inputValue(), stamp);
 
         let creations = 0;
         await page.route("**/api/v1/notes", async (route) => {
