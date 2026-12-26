@@ -484,8 +484,8 @@ add("artifacts/{id}", "GET", "Read an artifact", apiOutputs.artifact);
 add(
   "artifacts",
   "POST",
-  "Save text or upload an artifact and queue processing",
-  apiOutputs.artifact,
+  "Save text or upload an artifact; an owner-session HTML upload also creates a private Page when compatible",
+  apiOutputs.artifactUpload,
   { input: apiInputs.artifactCreate, status: 201, multipart: true },
 );
 add("artifacts/{id}", "PATCH", "Update an artifact", apiOutputs.artifact, {

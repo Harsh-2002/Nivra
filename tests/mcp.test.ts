@@ -13,6 +13,8 @@ import { pageSummary } from "../src/lib/pages";
 test("MCP shares content while isolating agent credentials and account administration", async (t) => {
   const directory = await mkdtemp(`${tmpdir()}/nivra-mcp-`);
   process.env.NIVRA_DATA_DIR = directory;
+  const release = "v2026.12.27";
+  process.env.NIVRA_VERSION = release;
 
   const server = createServer(
     { keepAliveTimeout: 60_000, keepAliveTimeoutBuffer: 5_000 },
@@ -106,12 +108,10 @@ test("MCP shares content while isolating agent credentials and account administr
     return r.json();
   };
   const clients: Client[] = [];
-  const connect = async (key: string, protocol?: "2026-07-28") => {
+  const connect = async (key: string) => {
     const client = new Client(
       { name: "Nivra test agent", version: "1" },
-      protocol
-        ? { versionNegotiation: { mode: { pin: protocol } } }
-        : undefined,
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
     );
     await client.connect(
       new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
@@ -322,7 +322,12 @@ test("MCP shares content while isolating agent credentials and account administr
         const guide = await client.readResource({
           uri: "nivra://guides/pages",
         });
-        assert.match(JSON.stringify(guide.contents), /320px-first/);
+        const content = guide.contents[0];
+        assert.ok(content && "text" in content);
+        assert.ok(Buffer.byteLength(content.text, "utf8") <= 1024);
+        assert.match(content.text, /320px-first/);
+        assert.match(content.text, /only the requested, approved data/);
+        assert.match(content.text, /No secrets, external requests, storage/);
         const tools = (await client.listTools()).tools;
         const createPage = tools.find(({ name }) => name === "create_page");
         assert.ok(createPage?.outputSchema);
@@ -527,7 +532,8 @@ test("MCP shares content while isolating agent credentials and account administr
       },
     );
     await t.test("SDK discovery and bounded content tools", async () => {
-      assert.equal(client.getProtocolEra(), "legacy");
+      assert.equal(client.getProtocolEra(), "modern");
+      assert.equal(client.getServerVersion()?.version, release);
       assert.deepEqual(client.getServerVersion()?.icons, icons);
       const { tools } = await client.listTools();
       assert.ok(tools.some((x) => x.name === "create_note"));
@@ -544,9 +550,10 @@ test("MCP shares content while isolating agent credentials and account administr
     await t.test(
       "modern stateless clients can discover, list and call tools",
       async (t) => {
-        const modern = await connect(fullKey, "2026-07-28");
+        const modern = client;
         assert.equal(modern.getProtocolEra(), "modern");
         assert.equal(modern.getNegotiatedProtocolVersion(), "2026-07-28");
+        assert.equal(modern.getServerVersion()?.version, release);
         assert.deepEqual(modern.getServerVersion()?.icons, icons);
         const { tools, cacheScope, ttlMs } = await modern.listTools();
         assert.equal(cacheScope, "private");
@@ -629,7 +636,7 @@ test("MCP shares content while isolating agent credentials and account administr
           title: "Release branch",
           markdown: "An untagged release branch reference.",
         });
-        const reader = await connect(readKey, "2026-07-28");
+        const reader = await connect(readKey);
         const [best] = await recall(reader);
         assert.equal(best?.id, note.id);
         assert.equal(best.url, `${base}/notes?note=${note.id}`);
@@ -1493,7 +1500,7 @@ test("MCP shares content while isolating agent credentials and account administr
       },
     );
     await t.test(
-      "legacy Streamable HTTP revisions negotiate and call tools without a session",
+      "legacy MCP clients cannot initialize or list tools",
       async (t) => {
         for (const protocolVersion of [
           "2025-03-26",
@@ -1522,29 +1529,14 @@ test("MCP shares content while isolating agent credentials and account administr
                 clientInfo: { name: "Legacy test", version: "1" },
               },
             });
-            const init = await initialized.text();
-            assert.equal(initialized.status, 200, init);
-            assert.equal(initialized.headers.get("Mcp-Session-Id"), null);
-            assert.match(
-              init,
-              new RegExp(`"protocolVersion"\\s*:\\s*"${protocolVersion}"`),
-            );
+            assert.equal(initialized.status, 400, await initialized.text());
             const listed = await invoke({
               jsonrpc: "2.0",
               id: 72,
               method: "tools/list",
               params: {},
             });
-            assert.equal(listed.status, 200);
-            assert.match(await listed.text(), /create_note/);
-            const result = await invoke({
-              jsonrpc: "2.0",
-              id: 73,
-              method: "tools/call",
-              params: { name: "get_instance", arguments: {} },
-            });
-            assert.equal(result.status, 200);
-            assert.match(await result.text(), /"type"\s*:\s*"text"/);
+            assert.equal(listed.status, 400, await listed.text());
           });
         }
       },
@@ -2084,7 +2076,7 @@ test("MCP shares content while isolating agent credentials and account administr
             authorization: `Bearer ${readKey}`,
             "content-type": "application/json",
             accept: "application/json, text/event-stream",
-            "MCP-Protocol-Version": "2025-11-25",
+            "MCP-Protocol-Version": "2026-07-28",
           },
           body: JSON.stringify({
             jsonrpc: "2.0",
@@ -2545,11 +2537,6 @@ test("MCP shares content while isolating agent credentials and account administr
         const oauth = await connect(token.access_token);
         const oauthCatalog = (await oauth.listTools()).tools;
         assert.deepEqual(oauthCatalog, (await contentReader.listTools()).tools);
-        const modernOAuth = await connect(token.access_token, "2026-07-28");
-        assert.deepEqual(
-          (await modernOAuth.listTools()).tools.map(({ name }) => name),
-          oauthCatalog.map(({ name }) => name),
-        );
         assert.ok(oauthCatalog.some(({ name }) => name === "read_book"));
         assert.ok(oauthCatalog.some(({ name }) => name === "get_page"));
         assert.ok(

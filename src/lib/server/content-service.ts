@@ -610,6 +610,7 @@ async function executeContentInternal(
           thumb instanceof File
             ? new Uint8Array(await thumb.arrayBuffer())
             : undefined,
+          principal ? undefined : origin,
         ),
         201,
       );

@@ -4832,7 +4832,7 @@
       },
       "post": {
         "operationId": "post_api_v1_artifacts",
-        "summary": "Save text or upload an artifact and queue processing",
+        "summary": "Save text or upload an artifact; an owner-session HTML upload also creates a private Page when compatible",
         "security": [{ "ownerSession": [] }, { "apiKey": [] }],
         "x-nivra-access": "content",
         "parameters": [
@@ -4849,7 +4849,7 @@
             "description": "Success",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Artifact" }
+                "schema": { "$ref": "#/components/schemas/ArtifactUpload" }
               }
             }
           },
@@ -12152,6 +12152,128 @@
             "type": "string",
             "enum": ["none", "pending", "done", "failed"]
           }
+        },
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "kind",
+          "name",
+          "mime",
+          "size",
+          "extraction"
+        ],
+        "additionalProperties": {}
+      },
+      "ArtifactUpload": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "title": { "type": "string" },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["artifact", "bookmark", "thumbnail"]
+                },
+                "targetId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["queued", "running", "done", "failed"]
+                },
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "createdAt": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "url": { "type": "string", "format": "uri" }
+              },
+              "required": [
+                "id",
+                "kind",
+                "targetId",
+                "status",
+                "attempts",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": { "type": "string", "enum": ["text", "image", "file"] },
+          "name": { "type": "string" },
+          "mime": { "type": "string" },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "extraction": {
+            "type": "string",
+            "enum": ["none", "pending", "done", "failed"]
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "title": { "type": "string" },
+              "revision": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "createdAt": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "updatedAt": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "url": { "type": "string", "format": "uri" }
+            },
+            "required": [
+              "id",
+              "title",
+              "revision",
+              "createdAt",
+              "updatedAt",
+              "url"
+            ],
+            "additionalProperties": false
+          },
+          "pageError": { "type": "string" }
         },
         "required": [
           "id",

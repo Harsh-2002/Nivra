@@ -12,6 +12,8 @@ import { mediaMime } from "./file-response";
 import { decodeCursor, encodeCursor } from "./pagination";
 import { imageInfo, isPdf, maxTextLength } from "./extract";
 import { enqueueJob, startJobWorker } from "./jobs";
+import { htmlStart, isHtmlDocument, isPageFile, maxPageBytes } from "../pages";
+import { createPrivatePage } from "./pages";
 import type { Artifact, ArtifactDetail, Page } from "../types";
 
 type Row = {
@@ -77,6 +79,32 @@ const firstLine = (text: string) =>
   oneLine(text.split("\n").find((line) => line.trim()) || "", 90);
 const baseName = (name: string) => name.replace(/\.[a-z0-9]{1,8}$/i, "");
 
+type ArtifactFile = { name: string; mime: string; bytes: Uint8Array };
+
+function pageSource(file: ArtifactFile) {
+  const prefix = new TextDecoder().decode(file.bytes.subarray(0, 8192));
+  if (
+    !isPageFile({ name: file.name, type: file.mime }) &&
+    !isHtmlDocument(prefix)
+  )
+    return;
+  if (file.bytes.length > maxPageBytes)
+    return { pageError: "Pages can open HTML files up to 1 MiB." };
+
+  let html: string;
+  try {
+    html = new TextDecoder("utf-8", { fatal: true }).decode(file.bytes);
+  } catch {
+    return { pageError: "Pages requires UTF-8 HTML." };
+  }
+  if (
+    html.includes("\0") ||
+    (!isHtmlDocument(html) && !/^<[a-z][\w-]*(?=[\s/>])/i.test(htmlStart(html)))
+  )
+    return { pageError: "This file does not contain an HTML document." };
+  return { html };
+}
+
 export function createTextArtifact(owner: string, text: string): Artifact {
   const content = text.replace(/\r\n?/g, "\n").trim();
   if (!content) throw new HttpError(400, "There is nothing to save.");
@@ -93,9 +121,10 @@ export function createTextArtifact(owner: string, text: string): Artifact {
 }
 export async function createFileArtifact(
   owner: string,
-  file: { name: string; mime: string; bytes: Uint8Array },
+  file: ArtifactFile,
   thumbnail?: Uint8Array,
-): Promise<Artifact> {
+  workspaceOrigin?: string,
+) {
   if (!file.bytes.length) throw new HttpError(400, "This file is empty.");
   const name = (file.name || "file").replace(/[\\/\0]/g, "_").slice(0, 200);
   const image = imageInfo(file.bytes);
@@ -103,14 +132,21 @@ export async function createFileArtifact(
   // The bytes decide what a file is; a declared type is only used when they are not recognised.
   const media = image ? undefined : mediaMime(file.bytes);
   const pdf = !image && !media && isPdf(file.bytes);
+  const source =
+    workspaceOrigin && !image && !media && !pdf ? pageSource(file) : undefined;
   const mime =
     image?.mime ||
     media ||
-    (pdf ? "application/pdf" : file.mime.slice(0, 120)) ||
+    (pdf
+      ? "application/pdf"
+      : source?.html
+        ? "text/html"
+        : file.mime.slice(0, 120)) ||
     "application/octet-stream";
   const read = !media && (!pdf || file.bytes.length <= 40 * 1024 * 1024);
   const keys: string[] = [];
   const id = randomUUID();
+  let page: ReturnType<typeof createPrivatePage> | undefined;
   try {
     const key = randomUUID();
     await storage.write(key, file.bytes);
@@ -161,6 +197,12 @@ export async function createFileArtifact(
             .run(id);
           enqueueJob(owner, "thumbnail", id);
         }
+        if (workspaceOrigin && source?.html) {
+          page = createPrivatePage(owner, workspaceOrigin, {
+            title: baseName(name).trim() || "Untitled page",
+            html: source.html,
+          });
+        }
       })
       .immediate();
   } catch (error) {
@@ -168,7 +210,11 @@ export async function createFileArtifact(
     throw error;
   }
   startJobWorker();
-  return expose(need(owner, id));
+  return {
+    ...expose(need(owner, id)),
+    ...(page ? { page } : {}),
+    ...(source?.pageError ? { pageError: source.pageError } : {}),
+  };
 }
 export type ArtifactQuery = { query?: string; kind?: Artifact["kind"] };
 export function listArtifactPage(

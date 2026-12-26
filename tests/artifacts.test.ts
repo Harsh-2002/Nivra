@@ -5,6 +5,8 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { strToU8, zipSync } from "fflate";
+import type { ArtifactUpload } from "../src/lib/artifacts-client";
+import { maxPageBytes, type PageDetail } from "../src/lib/pages";
 import type {
   Artifact,
   ArtifactDetail,
@@ -72,7 +74,7 @@ test("artifacts store anything, read text out of it, and make all of it searchab
         "thumb",
         new File([thumb as BlobPart], "thumb.png", { type: "image/png" }),
       );
-    return value<Artifact>("artifacts", { method: "POST", body: form });
+    return value<ArtifactUpload>("artifacts", { method: "POST", body: form });
   };
   try {
     const setup = await call("setup", {
@@ -400,6 +402,112 @@ test("artifacts store anything, read text out of it, and make all of it searchab
       },
     );
 
+    await t.test(
+      "detected HTML keeps its original and creates a private Page",
+      async () => {
+        const html = "<!doctype html><html><body>Paired upload</body></html>";
+        const saved = await upload(
+          "Paired upload.txt",
+          strToU8(html),
+          "text/plain",
+        );
+        assert.equal(saved.name, "Paired upload.txt");
+        assert.equal(saved.kind, "file");
+        assert.equal(saved.mime, "text/html");
+        assert.ok(saved.page);
+        assert.equal(saved.page.title, "Paired upload");
+        const source = `pages/${saved.page.id}?source=1`;
+        assert.equal(
+          (await call(source, { authenticated: false })).status,
+          401,
+        );
+        assert.equal((await value<PageDetail>(source)).html, html);
+        const original = await call(`artifacts/${saved.id}/file`);
+        assert.equal(original.status, 200);
+        assert.match(
+          original.headers.get("content-disposition") ?? "",
+          /^attachment/,
+        );
+        assert.equal(await original.text(), html);
+
+        const mislabeled = await upload("Picture.html", sample, "text/html");
+        assert.equal(mislabeled.kind, "image");
+        assert.equal(mislabeled.page, undefined);
+
+        const largerHtml = "<!doctype html><main>" + "x".repeat(maxPageBytes);
+        const archived = await upload(
+          "Large page.html",
+          strToU8(largerHtml),
+          "text/html",
+        );
+        assert.equal(archived.page, undefined);
+        assert.match(archived.pageError ?? "", /1 MiB/);
+        assert.equal((await call(`artifacts/${archived.id}/file`)).status, 200);
+      },
+    );
+    await t.test(
+      "a failed Page insert rolls back its paired Artifact",
+      async () => {
+        sqlite().exec(
+          "CREATE TRIGGER reject_paired_page BEFORE INSERT ON pages WHEN NEW.title='Reject paired page' BEGIN SELECT RAISE(ABORT,'Fixture Page failure'); END",
+        );
+        try {
+          const form = new FormData();
+          form.set(
+            "file",
+            new File(["<h1>Fixture</h1>"], "Reject paired page.html", {
+              type: "text/html",
+            }),
+          );
+          assert.equal(
+            (await call("artifacts", { method: "POST", body: form })).status,
+            409,
+          );
+          assert.equal(
+            (
+              sqlite()
+                .prepare("SELECT count(*) AS total FROM artifacts WHERE name=?")
+                .get("Reject paired page.html") as { total: number }
+            ).total,
+            0,
+          );
+        } finally {
+          sqlite().exec("DROP TRIGGER reject_paired_page");
+        }
+      },
+    );
+    await t.test(
+      "bearer HTML upload stays in the requested Artifact scope",
+      async () => {
+        const { key } = await value<{ key: string }>("ai-connections", {
+          method: "POST",
+          json: {
+            action: "create-key",
+            name: "Artifact-only upload",
+            access: "full",
+          },
+        });
+        const body = new FormData();
+        body.set(
+          "file",
+          new File(["<h1>Agent original</h1>"], "Agent original.html", {
+            type: "text/html",
+          }),
+        );
+        const saved = await value<ArtifactUpload>("artifacts", {
+          method: "POST",
+          body,
+          authenticated: false,
+          headers: { authorization: `Bearer ${key}` },
+        });
+        assert.equal(saved.name, "Agent original.html");
+        assert.equal(saved.page, undefined);
+        assert.equal(
+          (await value<{ total: number }>("pages?q=Agent%20original")).total,
+          0,
+        );
+      },
+    );
     await t.test("oversized uploads are refused", async () => {
       (await import("../src/lib/server/db"))
         .sqlite()

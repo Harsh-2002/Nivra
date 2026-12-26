@@ -9,6 +9,7 @@ import {
 } from "../boards";
 import { eventInput, dateSchema, zoneSchema } from "../calendar";
 import { tagColors } from "../tags";
+import { pageSummary } from "../pages";
 import {
   taskRecurrenceRuleSchema,
   taskScheduleIssueSchema,
@@ -349,6 +350,15 @@ const writingTemplateOutput = z
     updatedAt: time,
   })
   .passthrough();
+const artifactOutput = summary
+  .extend({
+    kind: z.enum(["text", "image", "file"]),
+    name: z.string(),
+    mime: z.string(),
+    size: time,
+    extraction: z.enum(["none", "pending", "done", "failed"]),
+  })
+  .passthrough();
 export const apiOutputs: Record<string, z.ZodType> = {
   note: summary
     .extend({
@@ -505,15 +515,11 @@ export const apiOutputs: Record<string, z.ZodType> = {
   journalNavigation: z
     .object({ item: z.lazy(() => apiOutputs.noteSummary).nullable() })
     .strict(),
-  artifact: summary
-    .extend({
-      kind: z.enum(["text", "image", "file"]),
-      name: z.string(),
-      mime: z.string(),
-      size: time,
-      extraction: z.enum(["none", "pending", "done", "failed"]),
-    })
-    .passthrough(),
+  artifact: artifactOutput,
+  artifactUpload: artifactOutput.extend({
+    page: pageSummary.optional(),
+    pageError: z.string().optional(),
+  }),
   board: z
     .object({
       id: idSchema,

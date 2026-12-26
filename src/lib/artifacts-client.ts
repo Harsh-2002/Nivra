@@ -1,3 +1,32 @@
+import { api, ApiError } from "./client";
+import { isHtmlDocument, isPageFile, type PageSummary } from "./pages";
+import type { Artifact } from "./types";
+
+export type ArtifactUpload = Artifact & {
+  page?: PageSummary;
+  pageError?: string;
+};
+
+export function uploadArtifactFile(file: File) {
+  const form = new FormData();
+  form.set("file", file);
+  return api<ArtifactUpload>("artifacts", { method: "POST", body: form });
+}
+
+export async function isPageUpload(file: File) {
+  return isPageFile(file) || isHtmlDocument(await file.slice(0, 8192).text());
+}
+
+export function uploadConfirmationUnknown(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    (error.status === 0 ||
+      error.status === 408 ||
+      error.status >= 500 ||
+      error.code === "invalid-response")
+  );
+}
+
 export function readableSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;

@@ -2,8 +2,12 @@
 
 import { useRef, useState } from "react";
 import { ApiError, unreachable } from "@/lib/client";
-import { isPageFile, uploadPageFile } from "@/lib/page-uploads";
-import { pagePath } from "@/lib/pages";
+import {
+  isPageUpload,
+  uploadArtifactFile,
+  uploadConfirmationUnknown,
+} from "@/lib/artifacts-client";
+import { isPageFile, pagePath } from "@/lib/pages";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 
@@ -11,8 +15,8 @@ type Destination = "books" | "pages";
 type UploadState =
   | { status: "ready" }
   | { status: "uploading"; percent: number | null }
-  | { status: "failed"; message: string }
-  | { status: "done"; pageUrl?: string };
+  | { status: "failed"; message: string; checkSaved?: boolean }
+  | { status: "done"; pageUrl?: string; message?: string };
 
 type UploadEntry = {
   id: number;
@@ -110,12 +114,20 @@ export function useBookUploads(onBooksAdded: () => void) {
         if (!file) continue;
         setNotice(`Uploading ${filename}.`);
         update(id, { state: { status: "uploading", percent: null } });
+        let pairedUpload = false;
         try {
-          if (isHtml && destination === "pages") {
-            const page = await uploadPageFile(file);
+          pairedUpload =
+            destination === "pages" || (!isHtml && (await isPageUpload(file)));
+          if (pairedUpload) {
+            const saved = await uploadArtifactFile(file);
             update(id, {
               file: undefined,
-              state: { status: "done", pageUrl: pagePath(page.id) },
+              state: saved.page
+                ? { status: "done", pageUrl: pagePath(saved.page.id) }
+                : {
+                    status: "done",
+                    message: `Original saved to Artifacts. ${saved.pageError ?? "No Page was created."}`,
+                  },
             });
           } else {
             await uploadBookFile(file, (percent) =>
@@ -126,11 +138,16 @@ export function useBookUploads(onBooksAdded: () => void) {
           }
         } catch (error) {
           failed++;
+          const checkSaved = pairedUpload && uploadConfirmationUnknown(error);
           update(id, {
             state: {
               status: "failed",
-              message:
-                error instanceof Error ? error.message : "Upload failed.",
+              checkSaved,
+              message: checkSaved
+                ? "Couldn’t confirm the save. Check Artifacts and Pages before trying again."
+                : error instanceof Error
+                  ? error.message
+                  : "Upload failed.",
             },
           });
         }
@@ -221,7 +238,7 @@ export function BookUploadQueue({
                     </label>
                     <p className="books-meta">
                       {entry.destination === "pages"
-                        ? "Destination: Pages"
+                        ? "Destination: Pages and Artifacts"
                         : "Destination: Books (sanitized HTML)"}
                     </p>
                   </>
@@ -255,12 +272,14 @@ export function BookUploadQueue({
                       Open in Pages
                     </a>
                   ) : (
-                    <p className="books-meta">Added to Books</p>
+                    <p className="books-meta">
+                      {state.message ?? "Added to Books"}
+                    </p>
                   ))}
               </div>
               {pending && (
                 <div className="books-upload-actions">
-                  {state.status === "failed" && (
+                  {state.status === "failed" && !state.checkSaved && (
                     <Button
                       type="button"
                       variant="outline"
