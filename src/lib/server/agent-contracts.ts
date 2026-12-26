@@ -4,6 +4,9 @@ import { eventInput, dateSchema, zoneSchema } from "../calendar";
 import { z } from "zod";
 import { documentInput } from "./validation";
 import { apiOutputs } from "./api-schemas";
+import { pageDetail, pageSummary, pagesResult } from "../pages";
+import { bookAnnotation, bookSummary, booksResult } from "../books";
+import { bookPassage } from "./book-api-schemas";
 const count = z.number().int().nonnegative();
 const tag = z
   .object({
@@ -162,6 +165,8 @@ const schemas: Record<string, z.ZodType> = {
       favorites: z.literal("/favorites"),
       trash: z.literal("/trash"),
       forms: z.literal("/forms"),
+      pages: z.literal("/pages"),
+      books: z.literal("/books"),
     }),
     publicSharePath: z.literal("/share/{token}"),
     publicFormPath: z.literal("/form/{token}"),
@@ -193,7 +198,7 @@ const schemas: Record<string, z.ZodType> = {
     taskStatus: z.object({ open: count, completed: count }),
   }),
   list_notes: offsetPage(summary),
-  list_journals: offsetPage(summary),
+  list_journals: cursorPage(summary),
   list_tags: offsetPage(tag),
   list_tasks: cursorPage(task),
   list_boards: cursorPage(board),
@@ -213,6 +218,16 @@ const schemas: Record<string, z.ZodType> = {
     .strict(),
   list_bookmarks: cursorPage(bookmark),
   list_artifacts: cursorPage(artifact),
+  list_pages: pagesResult,
+  get_page: pageDetail,
+  create_page: pageSummary,
+  update_page: pageSummary,
+  list_books: booksResult,
+  get_book: z.object({ book: bookSummary, url: z.string().url() }),
+  read_book: z.object({ passage: bookPassage, url: z.string().url() }),
+  update_book: bookSummary,
+  list_book_annotations: offsetPage(bookAnnotation).extend({ total: count }),
+  add_book_annotation: bookAnnotation,
   list_favorites: offsetPage(item),
   tagged_items: offsetPage(item),
   get_note: z.union([note, noteText]),

@@ -128,6 +128,9 @@ export function referencedFiles(database: Database.Database): string[] {
       "SELECT 1 FROM sqlite_master WHERE type='table' AND name='writing_template_attachments'",
     )
     .get();
+  const hasBooks = !!database
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='books'")
+    .get();
   return (
     database
       .prepare(
@@ -141,7 +144,9 @@ export function referencedFiles(database: Database.Database): string[] {
       hasArtifacts
         ? " UNION SELECT storage_key FROM artifacts WHERE storage_key IS NOT NULL UNION SELECT thumb_key FROM artifacts WHERE thumb_key IS NOT NULL"
         : ""
-    }${hasForms ? " UNION SELECT storage_key FROM form_files WHERE state IN ('ready','attached') UNION SELECT thumb_key FROM form_files WHERE thumb_key IS NOT NULL AND state IN ('ready','attached')" : ""}`,
+    }${hasForms ? " UNION SELECT storage_key FROM form_files WHERE state IN ('ready','attached') UNION SELECT thumb_key FROM form_files WHERE thumb_key IS NOT NULL AND state IN ('ready','attached')" : ""}${
+      hasBooks ? " UNION SELECT storage_key FROM books" : ""
+    }`,
       )
       .all() as { key: string }[]
   ).map((r) => {

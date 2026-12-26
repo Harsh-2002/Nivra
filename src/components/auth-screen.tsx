@@ -48,12 +48,16 @@ export function RecoveryCard({
   doneLabel?: string;
 }) {
   const [saved, setSaved] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
     <>
       <div className="step-symbol">
         <Check size={23} />
       </div>
-      <h1>Keep your way back in.</h1>
+      <h1 ref={heading} tabIndex={-1}>
+        Keep your way back in.
+      </h1>
       <p className="auth-description">
         Your recovery code lets you reset your password. Save it somewhere safe
         — it’s only shown once.
@@ -122,9 +126,6 @@ export function AuthScreen({
   const [step, setStep] = useState(0);
   const [setupStage, setSetupStage] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (setup && setupStage > 0 && step === 0) heading.current?.focus();
-  }, [setup, setupStage, step]);
   const [mfa, setMfa] = useState(false);
   const [backup, setBackup] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
@@ -142,6 +143,21 @@ export function AuthScreen({
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [ssoBusy, setSsoBusy] = useState(false);
   const { theme } = useTheme();
+  const view = mfa
+    ? "mfa"
+    : step > 0
+      ? `step-${step}`
+      : setup
+        ? `setup-${setupStage}`
+        : recovering
+          ? "recovery"
+          : "sign-in";
+  const previousView = useRef(view);
+  useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    heading.current?.focus();
+  }, [view]);
   async function startSso() {
     if (busy) return;
     setBusy(true);
@@ -316,7 +332,9 @@ export function AuthScreen({
         )}
         {mfa ? (
           <>
-            <h1>One more step.</h1>
+            <h1 ref={heading} tabIndex={-1}>
+              One more step.
+            </h1>
             <p className="auth-description">
               {backup
                 ? "Enter one of your saved backup codes."
@@ -355,7 +373,6 @@ export function AuthScreen({
                   pattern={backup ? undefined : "[0-9]{6}"}
                   maxLength={backup ? 32 : 6}
                   required
-                  autoFocus
                   onChange={(e) => setMfaCode(e.target.value.trim())}
                 />
               </div>
@@ -409,7 +426,9 @@ export function AuthScreen({
           />
         ) : step === 2 ? (
           <>
-            <h1>Finish setup.</h1>
+            <h1 ref={heading} tabIndex={-1}>
+              Finish setup.
+            </h1>
             <p className="auth-description">
               Local storage is ready. Configure S3 now or later in Settings →
               System.
@@ -639,8 +658,13 @@ export function AuthScreen({
                 )}
                 {setup && setupStage === 1 && (
                   <div className="setup-auth-method">
-                    <Label>How would you like to sign in?</Label>
-                    <div role="group" aria-label="Sign-in method">
+                    <p
+                      id="setup-sign-in-method"
+                      className="text-sm font-medium"
+                    >
+                      How would you like to sign in?
+                    </p>
+                    <div role="group" aria-labelledby="setup-sign-in-method">
                       <Button
                         type="button"
                         variant={

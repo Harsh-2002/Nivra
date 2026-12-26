@@ -1,0 +1,445 @@
+.books-panel {
+  overflow-y: auto;
+  min-width: 0;
+  min-height: 0;
+  scrollbar-width: none;
+}
+
+.books-panel .books-content {
+  max-width: 1160px;
+}
+
+.books-content[hidden] {
+  display: none;
+}
+
+.books-toolbar,
+.books-toolbar-actions,
+.books-search,
+.books-results-heading,
+.books-uploads-heading,
+.books-upload-actions,
+.books-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.books-toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.books-toolbar-actions,
+.books-upload-actions {
+  flex-wrap: wrap;
+}
+
+.books-search {
+  flex: 1 1 230px;
+  max-width: 360px;
+}
+
+.books-search input {
+  width: 100%;
+  min-width: 0;
+}
+
+.books-filter-count {
+  min-width: 1.25rem;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  padding-inline: 3px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.books-results,
+.books-uploads {
+  margin-top: 24px;
+}
+
+.books-results-heading,
+.books-uploads-heading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+
+.books-results-heading h2,
+.books-uploads-heading h2,
+.books-empty h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.books-results-heading h2:focus-visible {
+  outline: 1px solid var(--foreground);
+  outline-offset: 3px;
+}
+
+.books-meta,
+.books-reading-progress {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.books-results-heading .books-meta,
+.books-reading-progress,
+.books-upload-progress {
+  font-variant-numeric: tabular-nums;
+}
+
+.books-list,
+.books-upload-list {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  list-style: none;
+}
+
+.books-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  column-gap: 24px;
+}
+
+.books-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+
+.books-spine {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  min-height: 3.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.books-spine svg,
+.books-empty > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.books-row-main h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 3px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.books-row-main a,
+.books-byline > span,
+.books-upload-filename,
+.books-dialog [data-slot="dialog-description"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.books-row-main a {
+  text-underline-offset: 3px;
+}
+
+.books-row-main a:is(:hover, :focus-visible),
+.books-page-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.books-row-main h3 svg {
+  align-self: center;
+  flex: none;
+  fill: currentColor;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.books-byline,
+.books-reading-progress,
+.books-upload-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.books-byline > span + span {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 8px;
+}
+
+.books-reading-progress {
+  margin-top: 4px;
+}
+
+.books-reading-progress progress {
+  width: min(5rem, 100%);
+  height: 0.25rem;
+}
+
+.books-upload-progress progress {
+  width: min(8rem, 100%);
+  height: 0.375rem;
+}
+
+.books-content progress {
+  accent-color: var(--foreground);
+}
+
+.books-pagination {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.books-action-menu {
+  min-width: max-content;
+}
+
+.books-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  border-block: 1px solid var(--border);
+  padding: 20px 0;
+}
+
+.books-empty > svg {
+  color: var(--muted-foreground);
+}
+
+.books-empty > [data-slot="button"] {
+  margin-top: 4px;
+}
+
+.books-error,
+.books-notice {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.books-error {
+  color: var(--destructive);
+}
+
+.books-content > :is(.books-error, .books-notice) {
+  margin-top: 12px;
+}
+
+.books-uploads {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px 12px;
+}
+
+.books-upload-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 12px;
+  border-top: 1px solid var(--border);
+  padding-block: 8px;
+}
+
+.books-upload-info {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.books-upload-filename {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+.books-upload-progress,
+.books-page-link {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.books-page-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.books-uploads > [data-slot="button"] {
+  margin-top: 12px;
+}
+
+.books-drop-overlay {
+  position: fixed;
+  z-index: 20;
+  inset-inline: 8px;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.books-drop-overlay > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.books-drop-overlay svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.books-dialog {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.books-panel::-webkit-scrollbar,
+.books-dialog::-webkit-scrollbar {
+  display: none;
+}
+
+.books-dialog [data-slot="dialog-header"] {
+  padding-inline-end: 32px;
+}
+
+.books-filter-fields,
+.books-edit-form,
+.books-field {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.books-filter-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+}
+
+.books-filter-fields > .books-checkbox {
+  grid-column: 1 / -1;
+}
+
+.books-field {
+  gap: 6px;
+}
+
+.books-field [data-slot="select-trigger"] {
+  width: 100%;
+}
+
+.books-field textarea {
+  min-height: 3.625rem;
+}
+
+.books-conflict {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+.books-conflict dl {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.books-conflict dt {
+  font-weight: 550;
+}
+
+.books-conflict dd {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.books-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  width: fit-content;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.books-reader-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.books-reader-state {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+@media (max-width: 520px) {
+  .books-toolbar-actions {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .books-search {
+    max-width: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .books-content [data-slot="button"],
+  .books-reader-state [data-slot="button"],
+  .books-dialog :is([data-slot="button"], [data-slot="select-trigger"]),
+  .books-action-menu [data-slot="dropdown-menu-item"],
+  .books-checkbox,
+  .books-page-link {
+    min-height: 44px;
+  }
+
+  .books-content button[data-size="icon"],
+  .books-dialog button[data-size="icon-sm"] {
+    min-width: 44px;
+  }
+
+  .books-search input,
+  .books-field :is(input, textarea) {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .books-row-main h3 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

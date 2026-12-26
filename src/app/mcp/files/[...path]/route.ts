@@ -30,13 +30,23 @@ async function handle(
       path.length === 2 &&
       method === "GET" &&
       z.string().uuid().safeParse(id).success &&
-      ["artifact", "attachment"].includes(target)
+      ["artifact", "attachment", "book"].includes(target)
     )
-      route = target === "artifact" ? `artifacts/${id}/file` : `files/${id}`;
+      route =
+        target === "artifact"
+          ? `artifacts/${id}/file`
+          : target === "book"
+            ? `books/${id}/file`
+            : `files/${id}`;
     else if (
       path.length === 1 &&
       method === "POST" &&
-      ["upload-artifact", "upload-attachment", "import-bundle"].includes(target)
+      [
+        "upload-artifact",
+        "upload-attachment",
+        "upload-book",
+        "import-bundle",
+      ].includes(target)
     ) {
       if (!principal.scopes.includes("nivra:write"))
         return agentChallenge(request, 403, "nivra:write");
@@ -45,7 +55,9 @@ async function handle(
           ? "artifacts"
           : target === "upload-attachment"
             ? "files"
-            : "import/bundle";
+            : target === "upload-book"
+              ? "books"
+              : "import/bundle";
     } else if (
       path.length === 1 &&
       target === "export-bundle" &&

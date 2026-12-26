@@ -91,12 +91,37 @@ export function McpConnections({
     }
   }
   if (!data)
-    return <p role={error ? "alert" : "status"}>{error || "Loading MCP…"}</p>;
+    return (
+      <p role={error ? "alert" : "status"}>{error || "Loading connections…"}</p>
+    );
+  const httpEndpoint = new URL("/api/v1", data.endpoint).href;
   return (
     <div className="ai-connections">
       <div className="settings-section-heading">
-        <h2>MCP</h2>
-        <p>Connect a client to your workspace.</p>
+        <h2>API &amp; MCP</h2>
+        <p>
+          Use the HTTP API for scripts and automations, or MCP for agent
+          clients.
+        </p>
+      </div>
+      <div className="field">
+        <Label htmlFor="http-endpoint">HTTP API base URL</Label>
+        <div className="ai-copy-row">
+          <Input id="http-endpoint" value={httpEndpoint} readOnly />
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Copy HTTP API base URL"
+            onClick={() => void copy(httpEndpoint)}
+          >
+            {copied === httpEndpoint ? <Check size={16} /> : <Copy size={16} />}
+          </Button>
+        </div>
+        <p className="field-hint">
+          Send a key as <code>Authorization: Bearer YOUR_API_KEY</code>. Read
+          keys can list notes with <code>GET /api/v1/notes?limit=5</code>;
+          creating a note requires a Read &amp; write key.
+        </p>
       </div>
       <div className="field">
         <Label htmlFor="mcp-endpoint">MCP endpoint</Label>

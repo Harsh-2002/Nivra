@@ -112,7 +112,8 @@ export function ExtensionConnect() {
                 onChange={(event) => setDeviceEdit(event.target.value)}
               />
               <FieldDescription>
-                Shown in Settings → MCP so you can revoke this browser later.
+                Shown in Settings → API & MCP so you can revoke this browser
+                later.
               </FieldDescription>
             </Field>
             <ul className="oauth-access-summary">

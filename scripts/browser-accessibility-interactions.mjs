@@ -133,15 +133,15 @@ try {
       await page.locator(".overview-widget ul[role=region]").count(),
       0,
     );
-    const widgetHeadings = await page
-      .locator(".overview-widget h2")
-      .allTextContents();
     for (const title of [
       "Open tasks",
       "Recent notes and files",
       "Recent bookmarks",
     ])
-      assert.ok(widgetHeadings.includes(title), `Overview includes ${title}`);
+      await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    const widgetHeadings = await page
+      .locator(".overview-widget h2")
+      .allTextContents();
     assert.equal(widgetHeadings.length, new Set(widgetHeadings).size);
     assert.equal(
       widgetHeadings.length,
@@ -428,7 +428,7 @@ try {
         page.getByRole("button", { name: /^Remove Audit.* tag$/ }).first(),
       );
       await touchTarget(
-        page.getByRole("button", { name: "Add tag", exact: true }),
+        page.getByRole("button", { name: "Manage tags", exact: true }),
       );
     }
     await page.goto(`${base}/journal?note=${fixtures.journal.id}`);
@@ -481,7 +481,11 @@ try {
     await rowActions.focus();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Edit", exact: true }).waitFor();
+    await page.keyboard.press("Home");
     await page.keyboard.press("ArrowDown");
+    await page.waitForFunction(
+      () => document.activeElement?.textContent?.trim() === "Edit",
+    );
     await page.keyboard.press("Enter");
     await page.getByLabel(/^Name\b/).waitFor();
     if (await page.evaluate(() => matchMedia("(pointer: fine)").matches))
@@ -606,15 +610,15 @@ try {
     const height = (await surface.boundingBox()).height;
     await tab.focus();
     await page.keyboard.press("End");
-    await page.getByRole("tab", { name: "MCP", exact: true }).waitFor();
+    await page.getByRole("tab", { name: "API & MCP", exact: true }).waitFor();
     await page.waitForFunction(
       () =>
         document.activeElement?.getAttribute("aria-selected") === "true" &&
-        document.activeElement?.textContent === "MCP",
+        document.activeElement?.textContent === "API & MCP",
     );
     if (width >= 1024) await focusTrap(page, page.getByRole("dialog"));
     if (width < 1024)
-      for (const label of ["Account", "Import & export", "System", "MCP"])
+      for (const label of ["Account", "Import & export", "System", "API & MCP"])
         await touchTarget(page.getByRole("tab", { name: label, exact: true }));
     for (const label of ["Import & export", "System", "Account"]) {
       await page.getByRole("tab", { name: label, exact: true }).click();

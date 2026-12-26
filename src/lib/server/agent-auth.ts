@@ -71,7 +71,10 @@ export async function withAgent(
       const result = await auth(request).api.verifyApiKey({
         body: { key: token },
       });
-      if (result.error?.code === "RATE_LIMIT_EXCEEDED")
+      if (
+        result.error?.code === "RATE_LIMITED" ||
+        result.error?.code === "RATE_LIMIT_EXCEEDED"
+      )
         return limitedResponse();
       if (!result.valid || !result.key) return agentChallenge(request);
       const owner = result.key.referenceId;

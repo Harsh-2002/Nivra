@@ -125,6 +125,17 @@ const config: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      ...[
+        "/api/v1/pages/:id/frame",
+        "/api/pages/draft/frame",
+        "/share/:token/frame",
+      ].map((source) => ({
+        source,
+        headers: [
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      })),
       {
         source: "/form/:path*",
         headers: [
@@ -137,7 +148,7 @@ const config: NextConfig = {
         headers: [
           {
             key: "Content-Security-Policy",
-            value: `default-src 'none'; script-src 'none'; style-src 'sha256-${offlineStyleHash}'; style-src-attr 'none'; img-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`,
+            value: `default-src 'none'; script-src 'none'; style-src 'sha256-${offlineStyleHash}'; style-src-attr 'none'; img-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'`,
           },
         ],
       },

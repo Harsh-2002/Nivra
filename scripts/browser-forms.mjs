@@ -108,9 +108,7 @@ try {
     firefox,
     webkit,
   })) {
-    const browser = await engine.launch(
-      engineName === "chromium" ? { channel: "chrome" } : {},
-    );
+    const browser = await engine.launch();
     try {
       for (const width of engineName === "chromium"
         ? [320, 390, 768, 844, 1024, 1440]

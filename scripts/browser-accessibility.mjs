@@ -223,7 +223,10 @@ const routes = [
   "calendar",
   "bookmarks",
   "artifacts",
+  "pages",
+  "books",
   "forms",
+  "templates",
   "favorites",
   "trash",
   "capture",
@@ -470,37 +473,57 @@ async function inspect(page, surface, width, theme, engine, full = true) {
     incomplete = [];
   if (full && (mode !== "layout" || surface === "calendar-year")) {
     await page.evaluate(axe);
-    const result = await page.evaluate(async (yearOnly) => {
-      const result = await window.axe.run(document, {
-        runOnly: yearOnly
-          ? { type: "rule", values: ["target-size"] }
-          : {
-              type: "tag",
-              values: [
-                "wcag2a",
-                "wcag2aa",
-                "wcag21a",
-                "wcag21aa",
-                "wcag22aa",
-                "best-practice",
-              ],
-            },
-      });
-      const summarize = (items) =>
-        items.map((v) => ({
-          id: v.id,
-          impact: v.impact,
-          description: v.description,
-          nodes: v.nodes.map((n) => ({
-            target: n.target,
-            failure: n.failureSummary,
-          })),
-        }));
-      return {
-        violations: summarize(result.violations),
-        incomplete: summarize(result.incomplete),
-      };
-    }, mode === "layout");
+    const result = await page.evaluate(
+      async ({ yearOnly, datePicker }) => {
+        const modal = datePicker
+          ? document.querySelector('.date-picker-popover[aria-modal="true"]')
+          : null;
+        if (datePicker && !modal)
+          throw new Error("Calendar date picker must expose a modal dialog.");
+        // Document landmarks are checked with the date dialog closed.
+        const result = await window.axe.run(modal ?? document, {
+          runOnly: yearOnly
+            ? { type: "rule", values: ["target-size"] }
+            : {
+                type: "tag",
+                values: [
+                  "wcag2a",
+                  "wcag2aa",
+                  "wcag21a",
+                  "wcag21aa",
+                  "wcag22aa",
+                  "best-practice",
+                ],
+              },
+        });
+        const summarize = (items) =>
+          items.map((v) => ({
+            id: v.id,
+            impact: v.impact,
+            description: v.description,
+            nodes: v.nodes.map((n) => ({
+              target: n.target,
+              failure: n.failureSummary,
+            })),
+          }));
+        const background = modal
+          ? await window.axe.run(document, {
+              runOnly: { type: "rule", values: ["aria-hidden-focus"] },
+            })
+          : { violations: [], incomplete: [] };
+        return {
+          violations: summarize([
+            ...result.violations,
+            ...background.violations,
+          ]),
+          incomplete: summarize([
+            ...result.incomplete,
+            ...background.incomplete,
+          ]),
+        };
+      },
+      { yearOnly: mode === "layout", datePicker: surface === "date-picker" },
+    );
     ({ violations, incomplete } = result);
   }
   reports.push({
@@ -858,11 +881,26 @@ try {
               .waitFor();
             await inspect(page, "board-picker-empty", width, theme, engineName);
             await navigate("/calendar");
-            await page
-              .getByRole("button", { name: "Go to date", exact: true })
-              .click();
+            const dateTrigger = page.getByRole("button", {
+              name: "Go to date",
+              exact: true,
+            });
+            await dateTrigger.click();
             await page.locator(".date-picker-popover").waitFor();
             await inspect(page, "date-picker", width, theme, engineName);
+            await page.keyboard.press("Escape");
+            await page.waitForFunction(
+              () =>
+                document.activeElement?.getAttribute("aria-label") ===
+                "Go to date",
+            );
+            await inspect(
+              page,
+              "calendar-after-date-picker",
+              width,
+              theme,
+              engineName,
+            );
             await navigate(`/forms/${fixtures.form.id}/build`);
             await page.getByRole("button", { name: /^Edit tags for/ }).click();
             await page.locator(".item-tag-options").waitFor();
@@ -930,7 +968,12 @@ try {
           await page
             .getByRole("tab", { name: "Account", exact: true })
             .waitFor();
-          for (const tab of ["Account", "Import & export", "System", "MCP"]) {
+          for (const tab of [
+            "Account",
+            "Import & export",
+            "System",
+            "API & MCP",
+          ]) {
             await page.getByRole("tab", { name: tab, exact: true }).click();
             await page.locator(".settings-content").waitFor();
             await page
@@ -944,7 +987,7 @@ try {
               theme,
               engineName,
             );
-            if (tab === "MCP") {
+            if (tab === "API & MCP") {
               await page
                 .getByRole("button", { name: "New key", exact: true })
                 .click();

@@ -40,12 +40,16 @@ export async function copyText(text: string) {
 }
 export function ArtifactViewer({
   id,
+  onPendingChange,
   onClose,
+  onRestoreFocus,
   onChange,
   onDeleted,
 }: {
   id: string | null;
+  onPendingChange: (pending: boolean) => void;
   onClose: () => void;
+  onRestoreFocus: () => void;
   onChange: (item: Artifact) => void;
   onDeleted: (id: string) => void;
 }) {
@@ -61,13 +65,19 @@ export function ArtifactViewer({
   const [title, setTitle] = useState("");
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const pendingEdits = useRef(false);
   useEffect(() => {
     pendingEdits.current =
-      busy || (!!item && (title !== item.title || draft !== item.content));
-  }, [busy, item, title, draft]);
+      !!id &&
+      (busy ||
+        deleting ||
+        (!!item && (title !== item.title || draft !== item.content)));
+    onPendingChange(pendingEdits.current);
+  }, [id, busy, deleting, item, title, draft, onPendingChange]);
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -89,7 +99,7 @@ export function ArtifactViewer({
       active = false;
       clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, loadAttempt]);
   const reading = item?.extraction === "pending";
   useCompletion("artifact", (event) => {
     if (!id || (event.target && event.target !== id)) return;
@@ -203,7 +213,14 @@ export function ArtifactViewer({
   const noun = item?.kind === "image" ? "image" : "file";
   return (
     <Dialog open={!!id} onOpenChange={(open) => !open && void close()}>
-      <DialogContent className="artifact-viewer" showCloseButton={false}>
+      <DialogContent
+        className="artifact-viewer"
+        showCloseButton={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onRestoreFocus();
+        }}
+      >
         <DialogTitle className="sr-only">
           {item ? artifactLabel(item) : "Artifact"}
         </DialogTitle>
@@ -256,6 +273,7 @@ export function ArtifactViewer({
             )}
           </div>
           <Button
+            ref={closeButton}
             variant="ghost"
             size="icon"
             data-slot="dialog-close"
@@ -271,6 +289,16 @@ export function ArtifactViewer({
             error ? (
               <div className="artifact-viewer-loading">
                 <p role="alert">{error}</p>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    closeButton.current?.focus();
+                    setError("");
+                    setLoadAttempt((value) => value + 1);
+                  }}
+                >
+                  Try again
+                </Button>
               </div>
             ) : (
               <LoadingState kind="viewer" label="Loading artifact" />

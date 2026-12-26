@@ -172,6 +172,7 @@ function FormEditor({
   const [actionError, setActionError] = useState("");
   const [copied, setCopied] = useState(false);
   const [preview, setPreview] = useState(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const [phone, setPhone] = useState(false);
   const confirm = useConfirm();
   const [now, setNow] = useState(() => Date.now());
@@ -386,7 +387,11 @@ function FormEditor({
                 disabled={state !== "saved" || busy}
                 onChanged={onReload}
               />
-              <Button variant="outline" onClick={() => setPreview(true)}>
+              <Button
+                ref={previewButton}
+                variant="outline"
+                onClick={() => setPreview(true)}
+              >
                 <Eye />
                 Preview
               </Button>
@@ -468,8 +473,10 @@ function FormEditor({
                   {form.status === "draft"
                     ? "Publish when your questions are ready. Anyone with the link can submit a response."
                     : form.status === "closed"
-                      ? "Your form is closed. The link shows a closed message and new submissions are disabled."
-                      : "Your published form is accepting responses. Draft changes go live when you publish them."}
+                      ? "Your form is closed. Anyone with the link can still see that it is closed."
+                      : expired
+                        ? "The closing date has passed. The link shows that this form is closed to submissions."
+                        : "Anyone with the link can submit a response. Draft changes go live when you publish them."}
                 </p>
                 {form.url && (
                   <div className="space-y-3">
@@ -523,17 +530,11 @@ function FormEditor({
                   {form.status === "closed" && (
                     <Button
                       variant="outline"
-                      disabled={busy}
+                      disabled={busy || expired}
                       onClick={() => void lifecycle("reopen")}
                     >
                       Reopen form
                     </Button>
-                  )}
-                  {expired && form.status !== "draft" && (
-                    <p className="self-center text-sm text-muted-foreground">
-                      Choose a future closing date or remove it to accept new
-                      submissions.
-                    </p>
                   )}
                   {form.status !== "draft" && (
                     <Button
@@ -573,9 +574,11 @@ function FormEditor({
                   }
                 />
                 <p className="text-sm text-muted-foreground">
-                  {form.deadline
-                    ? `Accepts responses through the end of this day in ${form.deadline.timezone}. The closing date appears in Calendar.`
-                    : "No closing date. You can close the form manually at any time."}
+                  {expired && form.status !== "draft"
+                    ? "Choose a future closing date or remove it to accept new submissions."
+                    : form.deadline
+                      ? `Accepts responses through the end of this day in ${form.deadline.timezone}. The closing date appears in Calendar.`
+                      : "No closing date. You can close the form manually at any time."}
                 </p>
               </section>
               <section className="space-y-3">
@@ -611,6 +614,10 @@ function FormEditor({
             <DialogContent
               showCloseButton={false}
               className="form-preview-dialog flex h-[min(88dvh,900px)] w-[min(960px,calc(100vw-48px))] max-w-none flex-col gap-0 p-0 sm:max-w-none"
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                previewButton.current?.focus();
+              }}
             >
               <header className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
                 <div>

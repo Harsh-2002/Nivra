@@ -10,6 +10,8 @@ export const workspaceRoutes = {
   calendar: "/calendar",
   bookmarks: "/bookmarks",
   artifacts: "/artifacts",
+  books: "/books",
+  pages: "/pages",
   forms: "/forms",
   "tag-suggestions": "/tag-suggestions",
   trash: "/trash",
@@ -83,7 +85,11 @@ export function cleanWorkspaceUrl(url: URL): URL {
               ? ["note", "tag"]
               : view === "artifacts" || view === "bookmarks"
                 ? ["tag"]
-                : [];
+                : view === "pages"
+                  ? ["page"]
+                  : view === "books"
+                    ? ["book"]
+                    : [];
   for (const key of [...result.searchParams.keys()])
     if (!keys.includes(key)) result.searchParams.delete(key);
   if (

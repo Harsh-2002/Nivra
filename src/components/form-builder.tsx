@@ -246,6 +246,7 @@ export function FormBuilder({
   const [type, setType] = useState<FormField["type"]>("short_text");
   const [expanded, setExpanded] = useState<string | null>(null);
   const fieldNodes = useRef(new Map<string, HTMLInputElement>());
+  const addQuestionButton = useRef<HTMLButtonElement>(null);
   const confirmationInput = useRef<HTMLTextAreaElement>(null);
   const confirm = useConfirm();
   function update(id: string, patch: Partial<FormField>) {
@@ -320,10 +321,16 @@ export function FormBuilder({
       }))
     )
       return;
+    const index = definition.fields.findIndex((item) => item.id === field.id);
+    const next = definition.fields[index + 1] ?? definition.fields[index - 1];
     onChange({
       ...definition,
       fields: definition.fields.filter((item) => item.id !== field.id),
       confirmation: retargetConfirmation(definition.confirmation, field.id),
+    });
+    requestAnimationFrame(() => {
+      const target = next && fieldNodes.current.get(next.id);
+      (target || addQuestionButton.current)?.focus();
     });
   }
   function insertAnswer(name: string) {
@@ -748,6 +755,7 @@ export function FormBuilder({
         <Button
           disabled={definition.fields.length >= 100}
           variant="outline"
+          ref={addQuestionButton}
           onClick={() => add(newField(type))}
         >
           <Plus />

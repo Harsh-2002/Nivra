@@ -930,16 +930,18 @@ try {
           await page
             .getByRole("button", { name: "Build", exact: true })
             .click();
+          await page.waitForURL(/\/build$/);
           await page
             .getByRole("button", { name: "Share", exact: true })
             .click();
+          await page.waitForURL(/\/share$/);
           await page.goBack();
-          assert.match(page.url(), /\/build$/);
+          await page.waitForURL(/\/build$/);
           await page
             .getByRole("textbox", { name: "Form title", exact: true })
             .waitFor();
           await page.goForward();
-          assert.match(page.url(), /\/share$/);
+          await page.waitForURL(/\/share$/);
           await page
             .getByRole("textbox", { name: "Public link", exact: true })
             .waitFor();

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 type Listener = (event: Record<string, unknown>) => void;
+const currentCache = "nivra-static-v6";
 function load(online = true) {
   const store = new Map<string, Map<string, Response>>();
   const listeners = new Map<string, Listener>();
@@ -61,6 +62,7 @@ function load(online = true) {
     caches,
     URL,
     Promise,
+    Response,
     fetch: async (request: Request) => {
       fetched.push(request.url);
       if (!online) throw new Error("offline");
@@ -95,7 +97,7 @@ test("service worker only caches public static assets and falls back offline for
   });
   await installed;
   assert.deepEqual(
-    [...worker.store.get("nivra-static-v5")!.keys()].map(
+    [...worker.store.get(currentCache)!.keys()].map(
       (url) => new URL(url).pathname,
     ),
     [
@@ -105,6 +107,14 @@ test("service worker only caches public static assets and falls back offline for
       "/icons/icon-512.png",
     ],
   );
+  worker.store.set("nivra-static-v5", new Map());
+  worker.store.set("unrelated", new Map());
+  let activated: Promise<unknown> | undefined;
+  worker.listeners.get("activate")!({
+    waitUntil: (value: Promise<unknown>) => (activated = value),
+  });
+  await activated;
+  assert.deepEqual([...worker.store.keys()], [currentCache, "unrelated"]);
   for (const [url, init] of [
     ["https://nivra.test/api/v1/notes", {}],
     ["https://nivra.test/api/v1/files/abc", {}],
@@ -123,7 +133,7 @@ test("service worker only caches public static assets and falls back offline for
   });
   assert.equal(await shared!.text(), "/offline.html");
   assert.ok(
-    ![...worker.store.get("nivra-static-v5")!.keys()].some((url) =>
+    ![...worker.store.get(currentCache)!.keys()].some((url) =>
       /\/(api|share)\//.test(url),
     ),
   );
@@ -137,18 +147,16 @@ test("online navigations are never stored and static files are cached once with 
   });
   assert.equal(await page!.text(), "network");
   assert.ok(
-    ![...(worker.store.get("nivra-static-v5") ?? new Map()).keys()].some(
-      (value) => {
-        const url = new URL(value);
-        return url.origin === "https://nivra.test" && url.pathname === "/";
-      },
-    ),
+    ![...(worker.store.get(currentCache) ?? new Map()).keys()].some((value) => {
+      const url = new URL(value);
+      return url.origin === "https://nivra.test" && url.pathname === "/";
+    }),
   );
   for (let i = 0; i < 160; i++)
     await worker.dispatch(
       `https://nivra.test/_next/static/chunks/${String(i).padStart(3, "0")}.js`,
     );
-  const kept = [...worker.store.get("nivra-static-v5")!.keys()].map(
+  const kept = [...worker.store.get(currentCache)!.keys()].map(
     (url) => new URL(url).pathname,
   );
   assert.ok(kept.length <= 124, `kept ${kept.length}`);

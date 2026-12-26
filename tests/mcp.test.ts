@@ -9,6 +9,7 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import { pageSummary } from "../src/lib/pages";
 test("MCP shares content while isolating agent credentials and account administration", async (t) => {
   const directory = await mkdtemp(`${tmpdir()}/nivra-mcp-`);
   process.env.NIVRA_DATA_DIR = directory;
@@ -226,7 +227,293 @@ test("MCP shares content while isolating agent credentials and account administr
         );
       },
     );
+    await t.test(
+      "quota exhaustion returns 429 instead of rejecting the key",
+      async () => {
+        const { key, id } = await human("ai-connections", {
+          action: "create-key",
+          name: "Quota test",
+          access: "read",
+        });
+        try {
+          sqlite()
+            .prepare(
+              "UPDATE apikey SET request_count=rate_limit_max,last_request=? WHERE id=?",
+            )
+            .run(Date.now(), id);
+          const limited = await fetch(`${base}/api/v1/books`, {
+            headers: { authorization: `Bearer ${key}` },
+          });
+          assert.equal(limited.status, 429);
+          assert.equal(limited.headers.get("retry-after"), "60");
+        } finally {
+          await human("ai-connections", { action: "revoke-key", id });
+        }
+      },
+    );
     const client = await connect(fullKey);
+    const contentReadKey = await human("ai-connections", {
+      action: "create-key",
+      name: "Pages and Books reader",
+      access: "read",
+    });
+    const contentWriteKey = await human("ai-connections", {
+      action: "create-key",
+      name: "Pages and Books writer",
+      access: "full",
+    });
+    const contentReader = await connect(contentReadKey.key);
+    const contentWriter = await connect(contentWriteKey.key);
+    await t.test(
+      "paired browser-extension keys cannot discover MCP tools",
+      async () => {
+        const { allowedExtensionIds, beginPairing, completePairing } =
+          await import("../src/lib/server/extension-pairing");
+        const extensionId = allowedExtensionIds()[0]!;
+        const origin = `chrome-extension://${extensionId}`;
+        const verifier = randomUUID() + randomUUID();
+        const { code } = beginPairing(owner, {
+          extensionId,
+          deviceName: "MCP scope test",
+          challenge: createHash("sha256").update(verifier).digest("base64url"),
+        });
+        const { key, id } = await completePairing(
+          new Request(base, { headers: { origin } }),
+          { code, extensionId, verifier },
+        );
+        try {
+          for (const browserOrigin of [origin, undefined]) {
+            const denied = await fetch(`${base}/mcp`, {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${key}`,
+                "content-type": "application/json",
+                ...(browserOrigin ? { origin: browserOrigin } : {}),
+              },
+              body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 1,
+                method: "tools/list",
+              }),
+            });
+            assert.equal(denied.status, 403);
+          }
+        } finally {
+          await human("ai-connections", { action: "revoke-key", id });
+        }
+      },
+    );
+    await t.test(
+      "Page tools return private links, use revisions and explain authoring",
+      async () => {
+        const client = contentWriter;
+        const guide = await client.readResource({
+          uri: "nivra://guides/pages",
+        });
+        assert.match(JSON.stringify(guide.contents), /320px-first/);
+        const tools = (await client.listTools()).tools;
+        const createPage = tools.find(({ name }) => name === "create_page");
+        assert.ok(createPage?.outputSchema);
+        assert.match(createPage.description ?? "", /nivra:\/\/guides\/pages/);
+        assert.ok(Buffer.byteLength(createPage.description ?? "") < 160);
+        assert.ok(
+          !tools.some((tool) =>
+            /^(publish|delete|unpublish)_page$/.test(tool.name),
+          ),
+        );
+
+        const created = await client.callTool({
+          name: "create_page",
+          arguments: {
+            title: "MCP diagram",
+            html: "<h1>Diagram</h1>",
+            idempotencyKey: "mcp-diagram-key",
+            readerMetadata: {
+              sourceId: "reader-diagram",
+              originalFilename: "diagram.html",
+              author: "",
+              tags: ["Diagram"],
+              collections: [],
+              favorite: false,
+            },
+          },
+        });
+        assert.ok(!created.isError, JSON.stringify(created));
+        const page = pageSummary.parse(
+          (created.structuredContent as { data?: unknown } | undefined)?.data,
+        );
+        assert.equal(page.url, `${base}/pages?page=${page.id}`);
+        const instance = await call<{ routes: Record<string, string> }>(
+          client,
+          "get_instance",
+          {},
+        );
+        assert.equal(instance.routes.pages, "/pages");
+        assert.equal(instance.routes.books, "/books");
+        const pageList = await call<{
+          items: { id: string }[];
+          total: number;
+          nextOffset: number | null;
+        }>(client, "list_pages", { query: "MCP diagram", limit: 1 });
+        assert.equal(pageList.items[0]?.id, page.id);
+        assert.equal(pageList.total, 1);
+        assert.equal(pageList.nextOffset, null);
+        const withoutSource = await call(client, "get_page", { id: page.id });
+        assert.ok(!Object.hasOwn(withoutSource, "html"));
+        assert.equal(
+          (withoutSource.readerMetadata as { sourceId: string }).sourceId,
+          "reader-diagram",
+        );
+        const read = await client.callTool({
+          name: "get_page",
+          arguments: { id: page.id, includeSource: true },
+        });
+        assert.match(JSON.stringify(read.structuredContent), /<h1>Diagram/);
+        const updated = await client.callTool({
+          name: "update_page",
+          arguments: {
+            id: page.id,
+            revision: page.revision,
+            title: "MCP chart",
+          },
+        });
+        assert.ok(!updated.isError, JSON.stringify(updated));
+        const conflict = await client.callTool({
+          name: "update_page",
+          arguments: {
+            id: page.id,
+            revision: page.revision,
+            title: "Stale chart",
+          },
+        });
+        assert.equal(conflict.isError, true);
+        const readTools = (await contentReader.listTools()).tools;
+        assert.ok(readTools.some((tool) => tool.name === "list_pages"));
+        assert.ok(!readTools.some((tool) => tool.name === "create_page"));
+      },
+    );
+    await t.test(
+      "Book tools use the catalog, bounded passages and read scopes",
+      async () => {
+        const client = contentWriter;
+        const data = new FormData();
+        data.append(
+          "file",
+          new File(["# Orchard log\n\nPrivate reading notes."], "orchard.md"),
+        );
+        const uploaded = await fetch(`${base}/api/v1/books`, {
+          method: "POST",
+          headers: { cookie, origin: base },
+          body: data,
+        });
+        assert.equal(uploaded.status, 201, await uploaded.clone().text());
+        const book = await uploaded.json();
+        const reader = contentReader;
+        assert.ok(
+          !(await reader.listTools()).tools.some(
+            ({ name }) => name === "add_book_annotation",
+          ),
+        );
+        const found = await call<{
+          items: { id: string }[];
+          total: number;
+          nextOffset: number | null;
+        }>(reader, "list_books", {
+          query: "orchard",
+          format: "md",
+          favorite: false,
+          limit: 1,
+        });
+        assert.equal(found.items[0]?.id, book.id);
+        assert.equal(found.total, 1);
+        assert.equal(found.nextOffset, null);
+        assert.equal(
+          (
+            await call(reader, "list_books", {
+              query: "orchard",
+              favorite: true,
+            })
+          ).total,
+          0,
+        );
+        const link = await call<{ url: string }>(reader, "get_book", {
+          id: book.id,
+        });
+        assert.equal(link.url, `${base}/books?book=${book.id}`);
+        const read = await call<{
+          passage: { text: string; nextOffset: number };
+        }>(reader, "read_book", { id: book.id, limit: 7 });
+        assert.equal(read.passage.text.length, 7);
+        assert.equal(read.passage.nextOffset, 7);
+        const original = await call<{ url: string }>(reader, "file_transfer", {
+          target: "book",
+          id: book.id,
+        });
+        const downloaded = await fetch(original.url, {
+          headers: { authorization: `Bearer ${contentReadKey.key}` },
+        });
+        assert.equal(downloaded.status, 200);
+        assert.match(await downloaded.text(), /Private reading notes/);
+        const intake = await call<{ url: string }>(client, "upload_transfer", {
+          target: "upload-book",
+        });
+        assert.equal(intake.url, `${base}/mcp/files/upload-book`);
+        await call(client, "add_book_annotation", {
+          id: book.id,
+          location: "chapter:1",
+          quote: "Orchard",
+          note: "Read in spring",
+        });
+        await call(client, "add_book_annotation", {
+          id: book.id,
+          location: "chapter:2",
+          note: "Read in autumn",
+          readerMetadata: {
+            sourceId: "reader-annotation",
+            kind: "note",
+            color: "yellow",
+            createdAt: 1,
+            updatedAt: 2,
+          },
+        });
+        type AnnotationPage = {
+          items: {
+            note: string;
+            readerMetadata: { sourceId: string } | null;
+          }[];
+          total: number;
+          nextOffset: number | null;
+        };
+        const annotations = await call<AnnotationPage>(
+          reader,
+          "list_book_annotations",
+          { id: book.id, limit: 1 },
+        );
+        assert.equal(annotations.total, 2);
+        assert.equal(annotations.items.length, 1);
+        assert.equal(annotations.nextOffset, 1);
+        assert.equal(
+          annotations.items[0].readerMetadata?.sourceId,
+          "reader-annotation",
+        );
+        const rest = await call<AnnotationPage>(
+          reader,
+          "list_book_annotations",
+          {
+            id: book.id,
+            offset: annotations.nextOffset,
+            limit: 1,
+          },
+        );
+        assert.equal(rest.total, 2);
+        assert.equal(rest.items.length, 1);
+        assert.equal(rest.nextOffset, null);
+        assert.deepEqual(
+          [...annotations.items, ...rest.items].map(({ note }) => note).sort(),
+          ["Read in autumn", "Read in spring"],
+        );
+      },
+    );
     await t.test("SDK discovery and bounded content tools", async () => {
       const { tools } = await client.listTools();
       assert.ok(tools.some((x) => x.name === "create_note"));
@@ -1503,10 +1790,44 @@ test("MCP shares content while isolating agent credentials and account administr
               .run(id, tag.id);
           }
         })();
+        const journalMarkdown = `Journal fixture ${"x".repeat(220)}`;
         const journal = await call(client, "create_journal", {
           date: "2042-03-04",
-          markdown: "Journal fixture",
+          markdown: journalMarkdown,
         });
+        const olderJournal = await call(client, "create_journal", {
+          date: "2042-03-03",
+          markdown: journalMarkdown,
+        });
+        type JournalPage = {
+          items: { id: string; text: string }[];
+          next: string | null;
+        };
+        const journalQuery = { query: "Journal fixture", limit: 1 };
+        const journalPreview = await call<JournalPage>(
+          client,
+          "list_journals",
+          { ...journalQuery, format: "summary" },
+        );
+        assert.equal(journalPreview.items[0]?.id, journal.id);
+        assert.equal(
+          journalPreview.items[0]?.text,
+          journalMarkdown.slice(0, 180),
+        );
+        assert.ok(journalPreview.next);
+        const journalRest = await call<JournalPage>(client, "list_journals", {
+          ...journalQuery,
+          format: "summary",
+          after: journalPreview.next,
+        });
+        assert.equal(journalRest.items[0]?.id, olderJournal.id);
+        assert.equal(journalRest.next, null);
+        const journalFull = await call<JournalPage>(
+          client,
+          "list_journals",
+          journalQuery,
+        );
+        assert.equal(journalFull.items[0]?.text, journalMarkdown);
         const journalTags = await call(client, "item_tags", {
           type: "journal",
           id: journal.id,
@@ -1523,7 +1844,7 @@ test("MCP shares content while isolating agent credentials and account administr
           {},
         );
         assert.equal(counts.counts.notes, before.counts.notes + 65);
-        assert.equal(counts.counts.journals, before.counts.journals + 1);
+        assert.equal(counts.counts.journals, before.counts.journals + 2);
         const page = await call<{
           items: { id: string; type: string }[];
           nextOffset: number | null;
@@ -1585,6 +1906,26 @@ test("MCP shares content while isolating agent credentials and account administr
         assert.equal(remaining.items.length, 15);
         assert.equal(remaining.total, 65);
         assert.equal(remaining.nextOffset, null);
+        assert.deepEqual(
+          await call(client, "search_items", {
+            query: 'type:note tag:"Renamed MCP" Paged',
+            offset: 65,
+          }),
+          { items: [], total: 65, nextOffset: null },
+        );
+        const responseSearch = await client.callTool({
+          name: "search_items",
+          arguments: { query: "type:response" },
+        });
+        assert.equal(responseSearch.isError, true);
+        assert.match(
+          JSON.stringify(responseSearch.structuredContent),
+          /list_form_responses/,
+        );
+        assert.match(
+          JSON.stringify(responseSearch.structuredContent),
+          /INVALID_INPUT/,
+        );
         const malformed = await client.callTool({
           name: "update_note",
           arguments: { id: note.id, revision: note.revision },
@@ -1601,7 +1942,11 @@ test("MCP shares content while isolating agent credentials and account administr
             ?.properties,
         );
         sqlite().transaction(() => {
-          for (const id of [...ids, String(journal.id)])
+          for (const id of [
+            ...ids,
+            String(journal.id),
+            String(olderJournal.id),
+          ])
             sqlite()
               .prepare("DELETE FROM notes WHERE id=? AND owner_id=?")
               .run(id, owner);
@@ -2109,34 +2454,49 @@ test("MCP shares content while isolating agent credentials and account administr
         assert.equal(authorize.status, 302, await authorize.clone().text());
         const consentUrl = new URL(authorize.headers.get("location")!, base);
         assert.equal(consentUrl.pathname, "/oauth/consent");
-        const approved = await fetch(`${base}/api/auth/oauth2/consent`, {
-          method: "POST",
-          headers: { cookie, origin: base, "content-type": "application/json" },
-          body: JSON.stringify({
-            accept: true,
-            scope: "nivra:read offline_access",
-            oauth_query: consentUrl.search.slice(1),
-          }),
-        });
-        assert.ok(approved.ok, await approved.clone().text());
-        const consentResult = await approved.json();
-        const code = new URL(
-          consentResult.redirect_uri || consentResult.url,
-        ).searchParams.get("code")!;
-        const tokenResponse = await fetch(`${base}/api/auth/oauth2/token`, {
-          method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            grant_type: "authorization_code",
-            client_id: c.client_id,
-            code,
-            code_verifier: verifier,
-            redirect_uri: "http://localhost:9999/callback",
-            resource: `${base}/mcp`,
-          }),
-        });
-        assert.ok(tokenResponse.ok, await tokenResponse.clone().text());
-        const token = await tokenResponse.json();
+        const approveAndExchange = async (
+          consent: URL,
+          scope: string,
+          codeVerifier: string,
+        ) => {
+          const approved = await fetch(`${base}/api/auth/oauth2/consent`, {
+            method: "POST",
+            headers: {
+              cookie,
+              origin: base,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              accept: true,
+              scope,
+              oauth_query: consent.search.slice(1),
+            }),
+          });
+          assert.ok(approved.ok, await approved.clone().text());
+          const consentResult = await approved.json();
+          const code = new URL(
+            consentResult.redirect_uri || consentResult.url,
+          ).searchParams.get("code")!;
+          const tokenResponse = await fetch(`${base}/api/auth/oauth2/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "authorization_code",
+              client_id: c.client_id,
+              code,
+              code_verifier: codeVerifier,
+              redirect_uri: "http://localhost:9999/callback",
+              resource: `${base}/mcp`,
+            }),
+          });
+          assert.ok(tokenResponse.ok, await tokenResponse.clone().text());
+          return tokenResponse.json();
+        };
+        const token = await approveAndExchange(
+          consentUrl,
+          "nivra:read offline_access",
+          verifier,
+        );
         assert.ok(token.access_token);
         const { decodeJwt } = await import("jose");
         assert.deepEqual([decodeJwt(token.access_token).aud].flat(), [
@@ -2155,15 +2515,19 @@ test("MCP shares content while isolating agent credentials and account administr
           "MCP OAuth tokens must not authorize the direct content API",
         );
         const oauth = await connect(token.access_token);
+        const oauthCatalog = (await oauth.listTools()).tools;
+        assert.deepEqual(oauthCatalog, (await contentReader.listTools()).tools);
+        assert.ok(oauthCatalog.some(({ name }) => name === "read_book"));
+        assert.ok(oauthCatalog.some(({ name }) => name === "get_page"));
+        assert.ok(
+          oauthCatalog.every(({ annotations }) => annotations?.readOnlyHint),
+        );
         const oauthBoards = await call<{ items: unknown[] }>(
           oauth,
           "list_boards",
           {},
         );
         assert.ok(Array.isArray(oauthBoards.items));
-        assert.ok(
-          !(await oauth.listTools()).tools.some((t) => t.name === "move_task"),
-        );
         assert.equal(
           (await call(oauth, "get_note", { id: note.id })).id,
           note.id,
@@ -2269,6 +2633,34 @@ test("MCP shares content while isolating agent credentials and account administr
         assert.equal(exportedResponses.length, 1);
         assert.equal(exportedResponses[0].id, submitted.id);
         assert.equal(exportedResponses[0].files[0].id, reserved.id);
+
+        const fullVerifier = randomUUID() + randomUUID();
+        const fullQuery = new URLSearchParams(query);
+        fullQuery.set("prompt", "consent");
+        fullQuery.set(
+          "code_challenge",
+          createHash("sha256").update(fullVerifier).digest("base64url"),
+        );
+        const fullAuthorize = await fetch(
+          `${base}/api/auth/oauth2/authorize?${fullQuery}`,
+          { headers: { cookie, accept: "text/html" }, redirect: "manual" },
+        );
+        assert.equal(fullAuthorize.status, 302);
+        const fullConsent = new URL(
+          fullAuthorize.headers.get("location")!,
+          base,
+        );
+        assert.equal(fullConsent.pathname, "/oauth/consent");
+        const fullToken = await approveAndExchange(
+          fullConsent,
+          "nivra:read nivra:write offline_access",
+          fullVerifier,
+        );
+        const oauthWriter = await connect(fullToken.access_token);
+        assert.deepEqual(
+          (await oauthWriter.listTools()).tools,
+          (await contentWriter.listTools()).tools,
+        );
         sqlite()
           .prepare("INSERT OR REPLACE INTO agent_rate_limits VALUES(?,?,?)")
           .run(`oauth:${c.client_id}`, Date.now(), 120);

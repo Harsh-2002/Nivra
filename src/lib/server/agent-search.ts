@@ -39,6 +39,11 @@ export function agentSearch(
   input: { query: string; limit: number; offset: number },
 ) {
   const { type, tag, text } = parseSearch(input.query);
+  if (type === "response")
+    throw new HttpError(
+      400,
+      "Use list_form_responses to search submissions for a specific form.",
+    );
   if (text.split(/\s+/).filter(Boolean).length > 20)
     throw new HttpError(400, "Use at most 20 search terms.");
   const search = ftsQuery(text),
@@ -86,13 +91,15 @@ export function agentSearch(
         plan?.index === " NOT INDEXED"
           ? plan.index
           : ` INDEXED BY ${area === "event" ? "events" : table}_active_counts_idx`;
-      total += (
+      const areaTotal = (
         database
           .prepare(
             `SELECT count(*) AS total FROM ${table} i${countIndex} WHERE ${predicate}`,
           )
           .get(...params) as { total: number }
       ).total;
+      if (!areaTotal) continue;
+      total += areaTotal;
       const kind = area === "note" ? journalKindSql("i") : `'${area}'`;
       branches.push(
         `SELECT i.id,${kind} AS type,i.updated_at AS updatedAt FROM ${table} i${plan?.index ?? ` INDEXED BY ${table}_search_order_idx`} WHERE ${predicate}`,
@@ -112,6 +119,7 @@ export function agentSearch(
       readers.set(area, reader);
       if (area === "note") readers.set("journal", reader);
     }
+    if (input.offset >= total) return { items: [], total, nextOffset: null };
     const selected = database
       .prepare(
         `SELECT * FROM (${branches.join(" UNION ALL ")}) ORDER BY updatedAt DESC,type,id LIMIT ? OFFSET ?`,

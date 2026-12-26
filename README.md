@@ -15,6 +15,8 @@ Nivra brings notes, journals, tasks, bookmarks and files into one quiet workspac
 - **Write:** rich-text notes, reusable templates, daily/weekly/monthly journals, linked tasks, drawings and attachments.
 - **Plan:** dated and scheduled tasks, checklists, recurrence, Kanban boards, calendar events, and push reminders.
 - **Read and collect:** bookmarks with link previews and reading state; searchable artifacts with background OCR and thumbnails.
+- **Books:** read PDF, EPUB, Markdown, text, HTML, DOCX and CBZ in a private library with progress, highlights and notes.
+- **Pages:** paste or drop self-contained HTML to make a private interactive page. Publish a saved revision only when you want to share it.
 - **Capture:** save through Quick, or review shared links and passages through the supported PWA share menu and browser bookmarklet.
 - **Collect responses:** build and publish forms with text, choices, amounts and file uploads; review versioned responses, summaries and CSV/JSON exports.
 - **Organize and find:** optional smart tagging uses your existing tags and examples you approve. Review suggestions by default, or opt into automatic tagging, where recurring topics can become reusable tags. Optional semantic search finds related content by meaning alongside keyword search, including extracted document and OCR text.
@@ -24,6 +26,7 @@ Nivra brings notes, journals, tasks, bookmarks and files into one quiet workspac
 Smart tagging and semantic search are currently in preview on `main`.
 
 See the [website](https://harsh-2002.github.io/Nivra/) for more workflows.
+See [Books and Reader migration](docs/architecture.md#books-and-reader-migration) for importing an existing reading library.
 See [architecture](docs/architecture.md#writing-journals-and-linked-tasks) for writing and task behavior, and [capture](docs/architecture.md#capture) for share flows.
 
 ## Get started with Docker
@@ -54,13 +57,13 @@ Upgrade with `docker compose pull && docker compose up -d`. Back up first and ke
 
 ## Browser extension
 
-A Chrome-compatible extension (Chrome, Edge, Brave) saves the current page to your Nivra in one click and lets you add a collection, tags or a note. Install it from the latest release:
+A Chrome-compatible extension (Chrome, Edge, Brave) saves the current page to your Nivra in one click and shows whether the bookmark was new or already saved. Use **Add note** or **Edit details** to add a note, collection or tags. Install it from the latest release:
 
 1. Download `nivra-extension-<version>.zip` from the [latest release](https://github.com/Harsh-2002/Nivra/releases/latest) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the unzipped folder.
 3. Click the Nivra icon, enter your instance address, and approve the connection on your own Nivra sign-in page.
 
-The extension never sees your password. You can revoke it any time in **Settings → MCP**. It is not in a browser store, so update it by repeating these steps after a new release. See [Browser extension](docs/architecture.md#browser-extension) for permissions and security.
+The extension never sees your password. You can revoke it any time in **Settings → API & MCP**. It is not in a browser store, so update it by repeating these steps after a new release. See [Browser extension](docs/architecture.md#browser-extension) for permissions and security.
 
 ## Configuration
 

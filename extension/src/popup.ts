@@ -46,6 +46,15 @@ let allTags: Tag[] = [];
 let collections: string[] = [];
 let selectedTags = new Set<string>();
 let originalTags = new Set<string>();
+let loadingDetails = false;
+let savingLink = false;
+let linkedDraft: {
+  key: string;
+  body: { title: string; document: ReturnType<typeof noteDocument> };
+  id?: string;
+} | null = null;
+let noteAttempt: { key: string; payload: string } | null = null;
+let savingNote = false;
 let pendingOrigin = "";
 
 function show(view: (typeof views)[number]) {
@@ -147,7 +156,8 @@ function renderCollections() {
     button.setAttribute("aria-pressed", String(name === current));
     button.addEventListener("click", () => {
       $<HTMLInputElement>("collection").value = name;
-      renderCollections();
+      for (const chip of holder.querySelectorAll("button"))
+        chip.setAttribute("aria-pressed", String(chip === button));
     });
     holder.append(button);
   }
@@ -176,7 +186,6 @@ function renderTags() {
     box.addEventListener("change", () => {
       if (box.checked) selectedTags.add(tag.id);
       else selectedTags.delete(tag.id);
-      renderTags();
     });
     const dot = document.createElement("span");
     dot.className = "tag-dot";
@@ -232,8 +241,35 @@ async function loadForm(id: string) {
   $<HTMLInputElement>("collection").value = loaded.collection;
   renderCollections();
   renderTags();
-  $("link-form").hidden = false;
-  $<HTMLInputElement>("title").focus();
+}
+async function editSaved(kind: "note" | "details") {
+  if (!savedId || loadingDetails || savingLink) return;
+  loadingDetails = true;
+  message("link-error");
+  $("saved-actions").setAttribute("aria-busy", "true");
+  try {
+    if (!bookmark) await loadForm(savedId);
+    if (kind === "note" && bookmark?.noteId) {
+      message(
+        "link-error",
+        "This bookmark already has a note. Open Nivra to edit it.",
+      );
+      return;
+    }
+    $("link-form").hidden = false;
+    if (kind === "note") {
+      $("linked-note-field").hidden = false;
+      $("note").focus();
+    } else {
+      $("link-details").hidden = false;
+      $("title").focus();
+    }
+  } catch (error) {
+    failure(error);
+  } finally {
+    loadingDetails = false;
+    $("saved-actions").removeAttribute("aria-busy");
+  }
 }
 function failure(error: unknown, panel = "link-error") {
   if (error instanceof ApiError && error.status === 401) {
@@ -260,7 +296,7 @@ async function saveCurrent() {
     savedId = result.id;
     setStatus(result.alreadySaved ? "Already saved" : "Saved to Nivra", true);
     $("undo").hidden = !created;
-    await loadForm(result.id);
+    $("saved-actions").hidden = false;
   } catch (error) {
     if (error instanceof ApiError && error.status === 409) {
       setStatus("This link is in Trash");
@@ -269,10 +305,12 @@ async function saveCurrent() {
     }
     setStatus("Not saved");
     failure(error);
+    $("save-anyway").textContent = "Try again";
+    $("save-anyway").hidden = false;
   }
 }
 async function undo() {
-  if (!savedId) return;
+  if (!savedId || loadingDetails || savingLink) return;
   $<HTMLButtonElement>("undo").disabled = true;
   try {
     const current = await api<Bookmark>(connection, `bookmarks/${savedId}`);
@@ -283,6 +321,8 @@ async function undo() {
     setStatus("Moved to Trash", true);
     $("undo").hidden = true;
     $("link-form").hidden = true;
+    $("saved-actions").hidden = true;
+    savedId = "";
     bookmark = null;
     created = false;
   } catch (error) {
@@ -290,16 +330,9 @@ async function undo() {
     failure(error);
   }
 }
-async function conflictRetry<T>(run: () => Promise<T>) {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 409) return run();
-    throw error;
-  }
-}
 async function saveLink() {
-  if (!bookmark) return;
+  if (!bookmark || savingLink) return;
+  savingLink = true;
   message("link-error");
   busy("link-form", true);
   try {
@@ -309,38 +342,75 @@ async function saveLink() {
     const changes: Record<string, unknown> = {};
     if (title && title !== bookmark.title) changes.title = title;
     if (collection !== bookmark.collection) changes.collection = collection;
+    const id = bookmark.id;
+    const current = await api<Bookmark>(connection, `bookmarks/${id}`);
+    if (
+      ("title" in changes &&
+        current.title !== bookmark.title &&
+        current.title !== title) ||
+      ("collection" in changes &&
+        current.collection !== bookmark.collection &&
+        current.collection !== collection) ||
+      (noteText && current.noteId && current.noteId !== linkedDraft?.id)
+    ) {
+      message(
+        "link-error",
+        "This bookmark changed in Nivra. Your edits are still here; copy them before reopening the popup.",
+      );
+      return;
+    }
     if (noteText) {
-      const note = await api<{ id: string }>(connection, "notes", {
-        method: "POST",
+      linkedDraft ??= {
+        key: crypto.randomUUID(),
         body: {
           title: `Note on ${(title || bookmark.title || new URL(bookmark.url).hostname).slice(0, 200)}`,
           document: noteDocument(noteText, bookmark.url),
         },
-      });
-      changes.noteId = note.id;
+      };
+      $<HTMLTextAreaElement>("note").readOnly = true;
+      linkedDraft.id ??= (
+        await api<{ id: string }>(connection, "notes", {
+          method: "POST",
+          idempotencyKey: linkedDraft.key,
+          body: linkedDraft.body,
+        })
+      ).id;
+      if (linkedDraft.id !== current.noteId) changes.noteId = linkedDraft.id;
     }
-    const id = bookmark.id;
-    if (Object.keys(changes).length)
-      bookmark = await conflictRetry(async () => {
-        const current = await api<Bookmark>(connection, `bookmarks/${id}`);
-        return api<Bookmark>(connection, `bookmarks/${id}`, {
-          method: "PATCH",
-          body: { revision: current.revision, ...changes },
-        });
+    if (Object.keys(changes).length) {
+      bookmark = await api<Bookmark>(connection, `bookmarks/${id}`, {
+        method: "PATCH",
+        body: { revision: current.revision, ...changes },
       });
+    }
+    if (linkedDraft?.id) {
+      $<HTMLTextAreaElement>("note").value = "";
+      $<HTMLTextAreaElement>("note").readOnly = false;
+      $("linked-note-field").hidden = true;
+      linkedDraft = null;
+    }
     const tagsChanged =
       selectedTags.size !== originalTags.size ||
       [...selectedTags].some((tag) => !originalTags.has(tag));
     if (tagsChanged) {
-      await conflictRetry(async () => {
-        const state = await api<{ revision: number }>(
-          connection,
-          `item-tags/bookmark/${id}`,
+      const path = `item-tags/bookmark/${id}`;
+      const state = await api<{ revision: number; tags: Tag[] }>(
+        connection,
+        path,
+      );
+      if (
+        state.tags.length !== originalTags.size ||
+        state.tags.some((tag) => !originalTags.has(tag.id))
+      ) {
+        message(
+          "link-error",
+          "The tags changed in Nivra. Reopen the popup before editing them.",
         );
-        return api(connection, `item-tags/bookmark/${id}`, {
-          method: "PATCH",
-          body: { revision: state.revision, tags: [...selectedTags] },
-        });
+        return;
+      }
+      await api(connection, path, {
+        method: "PATCH",
+        body: { revision: state.revision, tags: [...selectedTags] },
       });
       originalTags = new Set(selectedTags);
     }
@@ -348,7 +418,14 @@ async function saveLink() {
     $("undo").hidden = true;
     setTimeout(() => window.close(), 700);
   } catch (error) {
-    failure(error);
+    if (error instanceof ApiError && error.status === 409)
+      message(
+        "link-error",
+        "The bookmark or its tags changed in Nivra. Copy any unsaved text before reopening the popup.",
+      );
+    else failure(error);
+  } finally {
+    savingLink = false;
     busy("link-form", false);
   }
 }
@@ -361,20 +438,29 @@ function syncNoteLimit() {
     : 10_000;
 }
 async function saveNote() {
+  if (savingNote) return;
   message("note-error");
   const text = $<HTMLTextAreaElement>("note-text").value.trim();
   if (!text) return message("note-error", "Write something to save.");
   const withSource = $<HTMLInputElement>("note-source").checked && target;
+  const body = {
+    type: "note",
+    title:
+      target && !looksSensitive(target.url)
+        ? target.title || "Quick note"
+        : "Quick note",
+    text: withSource ? `${text}\n\nSource: ${target!.url}` : text,
+  };
+  const payload = JSON.stringify(body);
+  if (noteAttempt?.payload !== payload)
+    noteAttempt = { payload, key: crypto.randomUUID() };
+  savingNote = true;
   busy("note-form", true);
   try {
     await api<CaptureResult>(connection, "capture", {
       method: "POST",
-      idempotencyKey: crypto.randomUUID(),
-      body: {
-        type: "note",
-        title: target?.title || "Quick note",
-        text: withSource ? `${text}\n\nSource: ${target!.url}` : text,
-      },
+      idempotencyKey: noteAttempt.key,
+      body,
     });
     $("note-status").textContent = "Note saved";
     $<HTMLTextAreaElement>("note-text").value = "";
@@ -382,6 +468,8 @@ async function saveNote() {
   } catch (error) {
     failure(error, "note-error");
     busy("note-form", false);
+    $<HTMLInputElement>("note-source").disabled = !target;
+    savingNote = false;
   }
 }
 
@@ -470,6 +558,9 @@ async function start() {
     return;
   }
   if (looksSensitive(target.url)) {
+    $<HTMLInputElement>("note-source").checked = false;
+    $("source-warning").hidden = false;
+    syncNoteLimit();
     setStatus("Not saved yet");
     message(
       "link-error",
@@ -518,6 +609,8 @@ $("note-form").addEventListener("submit", (event) => {
   void saveNote();
 });
 $("undo").addEventListener("click", () => void undo());
+$("add-note").addEventListener("click", () => void editSaved("note"));
+$("edit-details").addEventListener("click", () => void editSaved("details"));
 $("save-anyway").addEventListener("click", () => {
   $("save-anyway").hidden = true;
   message("link-error");
@@ -540,11 +633,12 @@ $("disconnect").addEventListener("click", () => {
     showConnect(
       revoked
         ? ""
-        : "Disconnected here, but Nivra couldn’t be reached to revoke this browser. Revoke it in Settings → MCP.",
+        : "Disconnected here, but Nivra couldn’t be reached to revoke this browser. Revoke it in Settings → API & MCP.",
     );
   });
 });
 document.addEventListener("keydown", (event) => {
+  if (event.defaultPrevented || event.isComposing) return;
   if (event.key === "Escape") window.close();
   if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
     const form = document.activeElement?.closest("form");

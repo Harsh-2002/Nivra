@@ -56,6 +56,8 @@ type TaskCounts = { open: number; completed: number };
 type TaskList = { items: Task[]; next: string | null };
 const listKey = (filter: string, boardId?: string) =>
   `tasks:list:${boardId ?? "all"}:${filter}`;
+const viewKey = (filter: string, query: string, boardId?: string) =>
+  JSON.stringify([boardId ?? null, filter, query.trim()]);
 const taskParams = (filter: string, query: string, boardId?: string) =>
   new URLSearchParams({
     filter,
@@ -94,10 +96,14 @@ export function TasksPanel({
   focusCreate?: boolean;
   onOpenNote: (id: string) => Promise<boolean>;
 }) {
-  const warm = sectionCache.get<TaskList>(listKey(initialFilter, boardId));
+  const warm = !initialQuery.trim()
+    ? sectionCache.get<TaskList>(listKey(initialFilter, boardId))
+    : undefined;
   const [tasks, setTasks] = useState<Task[]>(warm?.items ?? []);
   const [next, setNext] = useState<string | null>(warm?.next ?? null);
-  const [listFilter, setListFilter] = useState(warm ? initialFilter : "");
+  const [listView, setListView] = useState(
+    warm ? viewKey(initialFilter, initialQuery, boardId) : "",
+  );
   const [counts, setCounts] = useState<TaskCounts | null>(
     () =>
       sectionCache.get<TaskCounts>(`tasks:counts:${boardId ?? "all"}`) ?? null,
@@ -118,6 +124,7 @@ export function TasksPanel({
     useState<TaskRecurrenceRule | null>(null);
   const [editSchedule, setEditSchedule] = useState<TaskSchedule | null>(null);
   const [detailTask, setDetailTask] = useState<Task | null>(null);
+  const [detailRoute, setDetailRoute] = useState<string>();
   const [detailDirty, setDetailDirty] = useState(false);
   const [editNote, setEditNote] = useState<{
     id: string | null;
@@ -127,12 +134,17 @@ export function TasksPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!initialTaskId) return;
     const abort = new AbortController();
     void api<Task>(`tasks/${initialTaskId}`, { signal: abort.signal })
       .then((task) => {
-        if (!abort.signal.aborted) setDetailTask(task);
+        if (!abort.signal.aborted) {
+          setDetailRoute(initialTaskId);
+          setDetailTask(task);
+        }
       })
       .catch((e) => {
         if (!abort.signal.aborted) setError((e as Error).message);
@@ -181,18 +193,18 @@ export function TasksPanel({
     !creationDisabled && !initialTaskId && !initialQuery,
     focusCreate,
   );
-  const view = `${boardId ?? "all"}\n${filter}\n${query}`;
-  const currentView = useRef(view);
+  const search = query.trim();
+  const view = viewKey(filter, search, boardId);
   const loadVersion = useRef(0);
   const pendingRefresh = useRef(false);
   const load = useCallback(
     async (signal?: AbortSignal) => {
       const version = ++loadVersion.current;
-      currentView.current = view;
       setLoading(true);
+      setLoadingMore(false);
       try {
         const [first, summary] = await Promise.all([
-          api<Page<Task>>(`tasks?${taskParams(filter, query, boardId)}`, {
+          api<Page<Task>>(`tasks?${taskParams(filter, search, boardId)}`, {
             signal,
           }),
           api<TaskCounts>(
@@ -203,7 +215,7 @@ export function TasksPanel({
         if (signal?.aborted || version !== loadVersion.current) return;
         setTasks(first.items);
         setNext(first.next);
-        setListFilter(filter);
+        setListView(view);
         setCounts(summary);
         setError("");
       } catch (e) {
@@ -214,7 +226,7 @@ export function TasksPanel({
           setLoading(false);
       }
     },
-    [filter, query, view, boardId],
+    [filter, search, view, boardId],
   );
   useCompletion(undefined, () => {
     if (editing || detailDirty) pendingRefresh.current = true;
@@ -228,37 +240,37 @@ export function TasksPanel({
   }, [editing, detailDirty, load]);
   useEffect(() => {
     const controller = new AbortController();
+    const requests = loadVersion;
     const timer = setTimeout(
       () => void load(controller.signal),
-      query.trim() ? 180 : 0,
+      search ? 180 : 0,
     );
     return () => {
       clearTimeout(timer);
       controller.abort();
+      requests.current++;
     };
-  }, [load, query]);
+  }, [load, search]);
   useEffect(() => {
-    if (listFilter === filter && !query.trim() && !loading)
+    if (listView === view && !search && !loading)
       sectionCache.set(listKey(filter, boardId), { items: tasks, next });
     if (counts) sectionCache.set(`tasks:counts:${boardId ?? "all"}`, counts);
-  }, [tasks, next, counts, listFilter, filter, query, loading, boardId]);
+  }, [tasks, next, counts, listView, view, filter, search, loading, boardId]);
   async function loadMore() {
-    if (!next || loadingMore) return;
-    const started = view;
+    if (!next || listView !== view || loading || loadingMore) return;
     const version = loadVersion.current;
     setLoadingMore(true);
     try {
       const more = await api<Page<Task>>(
-        `tasks?${taskParams(filter, query, boardId)}&after=${encodeURIComponent(next)}`,
+        `tasks?${taskParams(filter, search, boardId)}&after=${encodeURIComponent(next)}`,
       );
-      if (currentView.current !== started || version !== loadVersion.current)
-        return;
+      if (version !== loadVersion.current) return;
       setTasks((items) => mergeTasks(items, more.items));
       setNext(more.next);
     } catch (e) {
       if (version === loadVersion.current) setError((e as Error).message);
     } finally {
-      setLoadingMore(false);
+      if (version === loadVersion.current) setLoadingMore(false);
     }
   }
   useEffect(() => {
@@ -288,6 +300,7 @@ export function TasksPanel({
     };
   }, [busy, title, editDirty, detailDirty]);
   async function mutate(action: () => Promise<void>) {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -338,6 +351,10 @@ export function TasksPanel({
       noteId?: string | null;
     },
   ) {
+    const restoreFocus =
+      change.title !== undefined ||
+      (change.completed !== undefined &&
+        change.completed !== !!task.completedAt);
     await mutate(async () => {
       if (editing?.id === task.id && reminderDirty)
         throw Error("Save your reminder changes before saving the task.");
@@ -349,18 +366,34 @@ export function TasksPanel({
       });
       invalidate();
       setTasks((items) => mergeTasks(items, [updated]));
-      if (change.completed && task.recurrence) await load();
+      if (search || (change.completed && task.recurrence)) await load();
       else void refreshCounts();
       if (change.title !== undefined) setEditing(null);
+      if (restoreFocus) focusTask(task.id);
+    });
+  }
+  function focusTask(id: string) {
+    const selector = '[id^="task-open-"]';
+    const trigger = document.getElementById(`task-open-${id}`);
+    const row = trigger?.closest("li");
+    const neighbor =
+      row?.nextElementSibling?.querySelector<HTMLElement>(selector) ??
+      row?.previousElementSibling?.querySelector<HTMLElement>(selector);
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const restored = document.getElementById(`task-open-${id}`);
+      (
+        restored ?? (neighbor?.isConnected ? neighbor : searchInput.current)
+      )?.focus();
     });
   }
   const today = localDate();
   const cached = query.trim()
     ? undefined
     : sectionCache.get<TaskList>(listKey(filter, boardId));
-  const ready = listFilter === filter;
+  const ready = listView === view;
   const rows = ready ? tasks : cached?.items;
-  const hasMore = ready ? next !== null : !!cached?.next;
+  const hasMore = ready && next !== null;
   const displayedRows =
     editing &&
     editing.id === initialTaskId &&
@@ -468,6 +501,7 @@ export function TasksPanel({
             <div className="task-search">
               <Search size={15} />
               <Input
+                ref={searchInput}
                 disabled={busy || !!editing}
                 aria-label="Search tasks"
                 placeholder="Search tasks…"
@@ -504,11 +538,12 @@ export function TasksPanel({
                   <div className="task-check">
                     <Checkbox
                       checked={task.completedAt !== null}
-                      disabled={busy || !!editing}
+                      aria-disabled={busy || !!editing}
                       aria-label={`${task.completedAt !== null ? "Reopen" : "Complete"} ${task.title}`}
-                      onCheckedChange={(checked) =>
-                        void update(task, { completed: checked === true })
-                      }
+                      onCheckedChange={(checked) => {
+                        if (!busy && !editing)
+                          void update(task, { completed: checked === true });
+                      }}
                     />
                   </div>
                   {editing?.id === task.id ? (
@@ -558,7 +593,10 @@ export function TasksPanel({
                           type="button"
                           variant="ghost"
                           disabled={busy}
-                          onClick={() => setEditing(null)}
+                          onClick={() => {
+                            setEditing(null);
+                            focusTask(task.id);
+                          }}
                         >
                           Cancel
                         </Button>
@@ -571,7 +609,12 @@ export function TasksPanel({
                         className="task-row-open"
                         aria-label={"Open details for " + task.title}
                         disabled={busy || !!editing}
-                        onClick={() => setDetailTask(task)}
+                        id={`task-open-${task.id}`}
+                        onClick={(event) => {
+                          detailTrigger.current = event.currentTarget;
+                          setDetailRoute(undefined);
+                          setDetailTask(task);
+                        }}
                       >
                         <span className="task-title">{task.title}</span>
                         <span className="task-metadata">
@@ -681,7 +724,15 @@ export function TasksPanel({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setDetailTask(task)}>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          detailTrigger.current = document.getElementById(
+                            `task-open-${task.id}`,
+                          );
+                          setDetailRoute(undefined);
+                          setDetailTask(task);
+                        }}
+                      >
                         <Eye size={15} />
                         View details
                       </DropdownMenuItem>
@@ -727,6 +778,7 @@ export function TasksPanel({
                                 );
                                 void refreshCounts();
                                 if (editing?.id === task.id) setEditing(null);
+                                focusTask(task.id);
                               });
                           })()
                         }
@@ -770,7 +822,7 @@ export function TasksPanel({
             <div className="list-continuation">
               <Button
                 variant="ghost"
-                disabled={busy || loadingMore || !!editing}
+                disabled={busy || loading || loadingMore || !!editing}
                 onClick={() => void loadMore()}
               >
                 {loadingMore ? "Loading…" : "Load more tasks"}
@@ -787,21 +839,40 @@ export function TasksPanel({
           )}
         </div>
       </div>
-      {detailTask && (
+      {detailTask && detailRoute === initialTaskId && (
         <TaskDetails
           key={detailTask.id}
           task={detailTask}
           onClose={() => {
             setDetailTask(null);
             setDetailDirty(false);
+            const url = new URL(window.location.href);
+            if (url.searchParams.has("task")) {
+              url.searchParams.delete("task");
+              window.history.replaceState(null, "", url);
+              window.dispatchEvent(new Event("nivra:tasks-navigation"));
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = detailTrigger.current;
+            detailTrigger.current = null;
+            (trigger?.isConnected ? trigger : searchInput.current)?.focus();
           }}
           onDirty={setDetailDirty}
           onOpenNote={onOpenNote}
           onSaved={(updated) => {
             setDetailTask(updated);
-            setTasks((items) => mergeTasks(items, [updated]));
             invalidate();
-            void refreshCounts();
+            if (search || (boardId && updated.boardId !== boardId)) {
+              setTasks((items) =>
+                items.filter((item) => item.id !== updated.id),
+              );
+              void load();
+            } else {
+              setTasks((items) => mergeTasks(items, [updated]));
+              void refreshCounts();
+            }
           }}
         />
       )}

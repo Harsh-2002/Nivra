@@ -153,6 +153,8 @@ function containsBlockType(blocks: unknown, type: string): boolean {
 }
 export const contentAreas = new Set([
   "forms",
+  "pages",
+  "books",
   "capture",
   "overview",
   "search",
@@ -325,6 +327,27 @@ async function executeContentInternal(
   validateBody(operation, payload);
   if (principal?.client === "extension")
     assertExtensionPayload(path, method, payload, ownerId);
+  if (area === "pages") return (await import("./pages")).executePages(command);
+  if (area === "books") {
+    if (id && action === "content" && transport)
+      return {
+        response: await (
+          await import("./book-reading")
+        ).bookReadingContent(ownerId, id, transport),
+      };
+    if (id && action === "text") {
+      const { bookPassageQuery } = await import("./book-api-schemas");
+      const { offset, limit } = bookPassageQuery.parse(
+        Object.fromEntries(query),
+      );
+      return result(
+        await (
+          await import("./book-reading")
+        ).readBookPassage(ownerId, id, offset, limit),
+      );
+    }
+    return (await import("./books")).executeBooks(command);
+  }
   const database = sqlite();
   if (area === "forms")
     return (await import("./form-service")).executeForms(command);

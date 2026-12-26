@@ -45,6 +45,18 @@ Keyboard-operable controls, visible focus, readable contrast, reduced-motion sup
 
 A private shelf for pasted text, screenshots, documents and media. Upload, paste or drop without mandatory folders or tags. Uploaded files use durable background jobs for local English OCR and bounded document extraction. Bookmark previews also load in the background; completion updates refresh the workspace through an authenticated SSE stream. Originals, thumbnails and extracted text use the installation's persisted encryption mode locally or in configured compatible storage. Unsupported formats remain downloadable and searchable by name; media is not transcribed.
 
+## Pages
+
+Pages is a separate workspace section for websites, diagrams and interactive tools built from a single self-contained HTML file. Owners can paste or upload HTML, edit it on one screen, and switch to a private draft preview before saving. Uploading or dropping an HTML file into a workspace library creates a private Page by default; the Artifacts library can also keep it as a downloadable file. Authorized MCP agents can create and update a page at its current revision. The private link opens a large in-workspace viewer; phone and tablet preview widths and full screen remain available.
+
+The owner can publish a saved revision through a separate public link and revoke it later. Subsequent edits stay private until the owner updates the public page. Pages are not hosted applications: they have no backend, workspace API access or offline execution.
+
+## Books
+
+Books is the private reading library, separate from interactive Pages and general Artifacts. Upload PDF, EPUB, Markdown, text, HTML as an explicit reading document, DOCX, and CBZ. Books keeps original files, reading progress, highlights and notes, tags, collections, and favorites. It uses Nivra’s configured local or compatible S3 storage. Authorized agents can browse the catalog and read bounded passages where the book has extractable text. [Reader migration](docs/architecture.md#books-and-reader-migration) defines how to import an existing library and verify it before retirement.
+
+## Organization
+
 Tags organize notes, journal entries, tasks, bookmarks and artifacts together. Selecting a tag shows a searchable, paginated collection of all tagged item types without creation actions. Tags survive Trash and restoration; permanently deleting an item removes its tag relationships. Recurring tasks carry their tags into the next occurrence. Note bundles also preserve task and bookmark tags, and full-instance backups include all tag relationships.
 
 Favorites is a browsing-only card collection of starred notes, journal entries and bookmarks. Creating notes and journal entries belongs in their sections or Quick, rather than Favorites or tag collections.

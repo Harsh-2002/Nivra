@@ -74,6 +74,7 @@ export function CalendarEventEditor({
   occurrence,
   move,
   onClose,
+  onCloseAutoFocus,
   onSaved,
   onDirty,
 }: {
@@ -83,6 +84,7 @@ export function CalendarEventEditor({
   occurrence?: string;
   move?: { startAt: number; endAt: number };
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   onSaved: () => void;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -357,6 +359,7 @@ export function CalendarEventEditor({
       <DialogContent
         className="schedule-editor"
         showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
         overlayClassName="schedule-editor-overlay"
         onEscapeKeyDown={(e) => {
           e.preventDefault();

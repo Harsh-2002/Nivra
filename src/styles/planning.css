@@ -372,9 +372,8 @@
 
 .planning-agenda-task {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  gap: 8px;
+  min-width: 0;
+  gap: 4px;
 }
 
 .planning-agenda-task .schedule-agenda-entry {
@@ -383,7 +382,8 @@
 
 .planning-agenda-schedule {
   min-height: 44px;
-  align-self: center;
+  justify-self: start;
+  margin-inline: 12px;
 }
 
 .schedule-time-hours {

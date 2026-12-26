@@ -226,7 +226,7 @@ export function OAuthFlow({ consent = false }: { consent?: boolean }) {
                   {busy ? "Connecting…" : "Allow access"}
                 </Button>
               </div>
-              <p>You can disconnect anytime in Settings → MCP.</p>
+              <p>You can disconnect anytime in Settings → API & MCP.</p>
             </footer>
           </>
         )}

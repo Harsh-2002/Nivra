@@ -176,43 +176,53 @@
             </button>
           </div>
           <p id="link-error" class="error" role="alert" hidden></p>
+          <div class="footer" id="saved-actions" hidden>
+            <button type="button" class="button outline" id="add-note">
+              Add note
+            </button>
+            <button type="button" class="button ghost" id="edit-details">
+              Edit details
+            </button>
+          </div>
           <form id="link-form" novalidate hidden>
-            <div class="field">
-              <label for="title">Title</label>
-              <input id="title" maxlength="300" />
+            <div id="link-details" class="link-details" hidden>
+              <div class="field">
+                <label for="title">Title</label>
+                <input id="title" maxlength="300" />
+              </div>
+              <div class="field">
+                <label for="collection"
+                  >Collection <span class="optional">(optional)</span></label
+                >
+                <input id="collection" maxlength="80" autocomplete="off" />
+                <div
+                  class="suggestions"
+                  id="collection-chips"
+                  role="group"
+                  aria-label="Recent collections"
+                ></div>
+              </div>
+              <div class="field">
+                <label for="tag-filter">Tags</label>
+                <input
+                  id="tag-filter"
+                  autocomplete="off"
+                  maxlength="50"
+                  aria-describedby="tag-hint"
+                />
+                <p class="hint" id="tag-hint">
+                  Press Enter to create a new tag.
+                </p>
+                <div
+                  class="tag-options"
+                  id="tag-chips"
+                  role="group"
+                  aria-label="Available tags"
+                ></div>
+              </div>
             </div>
-            <div class="field">
-              <label for="collection"
-                >Collection <span class="optional">(optional)</span></label
-              >
-              <input id="collection" maxlength="80" autocomplete="off" />
-              <div
-                class="suggestions"
-                id="collection-chips"
-                role="group"
-                aria-label="Recent collections"
-              ></div>
-            </div>
-            <div class="field">
-              <label for="tag-filter">Tags</label>
-              <input
-                id="tag-filter"
-                autocomplete="off"
-                maxlength="50"
-                aria-describedby="tag-hint"
-              />
-              <p class="hint" id="tag-hint">Press Enter to create a new tag.</p>
-              <div
-                class="tag-options"
-                id="tag-chips"
-                role="group"
-                aria-label="Available tags"
-              ></div>
-            </div>
-            <div class="field">
-              <label for="note"
-                >Note <span class="optional">(optional)</span></label
-              >
+            <div class="field" id="linked-note-field" hidden>
+              <label for="note">Note</label>
               <textarea id="note" rows="3" maxlength="10000"></textarea>
             </div>
             <div class="footer">
@@ -239,6 +249,10 @@
               <input type="checkbox" id="note-source" checked />
               <span>Include a link to this page</span>
             </label>
+            <p class="hint" id="source-warning" hidden>
+              This address may contain private information. Only include it if
+              you want to store the full address in Nivra.
+            </p>
             <div class="footer">
               <span class="shortcut" id="note-shortcut"></span>
               <button type="submit" class="button" id="note-save">

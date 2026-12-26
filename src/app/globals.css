@@ -4,6 +4,9 @@
 @import "../styles/planning.css";
 @import "../styles/writing.css";
 @import "../styles/capture.css";
+@import "../styles/pages.css";
+@import "../styles/books.css";
+@import "../styles/book-reader.css";
 @custom-variant data-open (&:is([data-state="open"], [data-open]));
 @custom-variant data-closed (&:is([data-state="closed"], [data-closed]));
 @custom-variant data-checked (&:is([data-state="checked"], [data-checked]));
@@ -3158,6 +3161,15 @@ button:disabled {
 .search-result-copy strong {
   font-weight: 500;
 }
+@media (max-width: 767px) {
+  .search-result-copy small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 .search-result-copy small,
 .search-result-type {
   font-size: 12px;
@@ -3496,6 +3508,26 @@ button:disabled {
 .overview-actions button {
   min-height: 40px;
 }
+.overview-note-link.overview-continue {
+  align-items: center;
+  max-width: min(100%, 28rem);
+  min-height: 44px;
+  margin-block-end: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.overview-continue small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.overview-continue strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
 .overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -3702,8 +3734,21 @@ button:disabled {
 .overview-task-summary {
   margin-bottom: 12px;
 }
-.overview-widget li + li {
-  border-top: 1px solid var(--border);
+.action-row-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.list-row-action:focus-visible {
+  background: var(--accent);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .list-row-action:hover,
+  .overview-continue:hover {
+    background: var(--accent);
+  }
 }
 .overview-task-row {
   display: flex;
@@ -3732,11 +3777,6 @@ button:disabled {
 .overview-task-link {
   flex-direction: column;
   gap: 6px;
-}
-.overview-note-link:hover,
-.overview-bookmark-link:hover,
-.overview-task-link:hover {
-  background: var(--accent);
 }
 .overview-widget strong {
   display: block;
@@ -4398,7 +4438,7 @@ button:disabled {
   flex-shrink: 0;
 }
 .artifact-drop-actions button {
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 44px;
   padding-inline: 12px;
 }
@@ -4609,8 +4649,12 @@ button:disabled {
 .artifact-viewer-loading {
   display: grid;
   min-height: 200px;
+  align-content: center;
   place-items: center;
+  gap: 12px;
   color: var(--muted-foreground);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .artifact-title {
   width: 100%;
