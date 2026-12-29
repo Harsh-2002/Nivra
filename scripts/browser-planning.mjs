@@ -86,6 +86,14 @@ export default async function verifyPlanning(page) {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   async function verifyBoardScrolling() {
+    check(
+      await page
+        .locator(".bn-scroll-container")
+        .evaluate(
+          (viewport) => getComputedStyle(viewport).overflowY === "auto",
+        ),
+      "The calendar retains its regular workspace overflow behavior",
+    );
     const board = await api("boards", "POST", { name: "Board scroll check" });
     for (let index = 0; index < 16; index += 1) {
       await api("tasks", "POST", {

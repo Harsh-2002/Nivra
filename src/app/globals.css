@@ -474,7 +474,7 @@ button:disabled {
 .workspace {
   display: flex;
   height: 100%;
-  overflow: clip;
+  overflow: hidden;
 }
 .notification-setup {
   display: flex;
@@ -546,8 +546,9 @@ button:disabled {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* Keep focus and overflow from scrolling the workspace's viewport wrapper. */
-.bn-scroll-container:has(> .workspace) {
+/* The Tasks board scrolls its lanes or panel, never its workspace shell. */
+.workspace:has(.kanban-panel),
+.bn-scroll-container:has(> .workspace .kanban-panel) {
   overflow: clip;
 }
 .desktop-navigation {
