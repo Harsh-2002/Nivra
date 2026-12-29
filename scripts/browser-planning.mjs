@@ -85,6 +85,8 @@ export default async function verifyPlanning(page) {
     await button("Cancel").click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
+  let scrollBoard;
+  const scrollTaskIds = [];
   async function verifyBoardScrolling() {
     check(
       await page
@@ -94,16 +96,18 @@ export default async function verifyPlanning(page) {
         ),
       "The calendar retains its regular workspace overflow behavior",
     );
-    const board = await api("boards", "POST", { name: "Board scroll check" });
+    scrollBoard = await api("boards", "POST", { name: "Board scroll check" });
     for (let index = 0; index < 16; index += 1) {
-      await api("tasks", "POST", {
+      const task = await api("tasks", "POST", {
         title: `Scroll check ${index + 1}`,
-        boardId: board.id,
+        boardId: scrollBoard.id,
       });
+      scrollTaskIds.push(task.id);
     }
     await page.setViewportSize({ width: 1440, height: 720 });
     await page.goto(
-      new URL(`/tasks?view=board&board=${board.id}&stage=todo`, base).href,
+      new URL(`/tasks?view=board&board=${scrollBoard.id}&stage=todo`, base)
+        .href,
     );
     const lane = page.getByRole("region", { name: "To do cards" });
     await lane
@@ -188,11 +192,18 @@ export default async function verifyPlanning(page) {
         });
       } catch {}
     }
-    for (const id of [first.id, second.id]) {
+    for (const id of [first.id, second.id, ...scrollTaskIds]) {
       try {
         const task = await api("tasks/" + id);
         await api("tasks/" + id, "DELETE", { revision: task.revision });
       } catch {}
+    }
+    if (scrollBoard) {
+      const board = await api(`boards/${scrollBoard.id}`);
+      await api(`boards/${scrollBoard.id}`, "PATCH", {
+        revision: board.revision,
+        archived: true,
+      });
     }
   };
 
