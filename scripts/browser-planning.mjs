@@ -85,6 +85,75 @@ export default async function verifyPlanning(page) {
     await button("Cancel").click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
+  async function verifyBoardScrolling() {
+    const board = await api("boards", "POST", { name: "Board scroll check" });
+    for (let index = 0; index < 16; index += 1) {
+      await api("tasks", "POST", {
+        title: `Scroll check ${index + 1}`,
+        boardId: board.id,
+      });
+    }
+    await page.setViewportSize({ width: 1440, height: 720 });
+    await page.goto(
+      new URL(`/tasks?view=board&board=${board.id}&stage=todo`, base).href,
+    );
+    const lane = page.getByRole("region", { name: "To do cards" });
+    await lane
+      .getByRole("button", { name: "Scroll check 16", exact: true })
+      .waitFor();
+    await lane.focus();
+    await lane.press("End");
+    await page.waitForFunction(
+      () => document.querySelector(".kanban-column-scroll").scrollTop > 0,
+    );
+    const geometry = () =>
+      page.evaluate(() => {
+        const viewport = document.querySelector(".bn-scroll-container");
+        const sidebar = document.querySelector(".desktop-navigation");
+        const footer = sidebar.querySelector(".navigation-footer");
+        const toolbar = document.querySelector(".kanban-toolbar");
+        return {
+          scroll: viewport.scrollTop,
+          sidebarTop: sidebar.getBoundingClientRect().top,
+          sidebarBottomGap:
+            innerHeight - sidebar.getBoundingClientRect().bottom,
+          footerBottom: footer.getBoundingClientRect().bottom,
+          toolbarTop: toolbar.getBoundingClientRect().top,
+        };
+      });
+    const initial = await geometry();
+    check(
+      initial.scroll === 0 &&
+        initial.sidebarTop === 0 &&
+        initial.sidebarBottomGap === 0,
+      "Keyboard-scrolling a desktop lane keeps the sidebar full-height",
+    );
+    const attemptedScroll = await page.evaluate(() => {
+      const viewport = document.querySelector(".bn-scroll-container");
+      const overflow = document.createElement("div");
+      // Exercise scroll-into-view when a descendant overhangs the viewport.
+      overflow.style.height = "89px";
+      viewport.append(overflow);
+      overflow.scrollIntoView({ block: "end" });
+      const offset = viewport.scrollTop;
+      overflow.remove();
+      return offset;
+    });
+    assert.equal(attemptedScroll, 0, "Overflow must not scroll the workspace");
+    assert.deepEqual(await geometry(), initial);
+    checks.push("Overflow cannot pull the desktop toolbar or sidebar upward");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await lane
+      .getByRole("button", { name: "Scroll check 1", exact: true })
+      .scrollIntoViewIfNeeded();
+    check(
+      await page
+        .locator(".kanban-panel")
+        .evaluate((panel) => panel.scrollTop > 0),
+      "With a single phone stage, the board panel still scrolls to its last card",
+    );
+  }
 
   const stamp = Date.now();
   const planningDate = new Date();
@@ -410,6 +479,7 @@ export default async function verifyPlanning(page) {
       ),
       "Planning screens do not overflow the mobile viewport",
     );
+    await verifyBoardScrolling();
     return { passed: checks };
   } finally {
     await cleanup();

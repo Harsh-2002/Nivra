@@ -474,7 +474,7 @@ button:disabled {
 .workspace {
   display: flex;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
 }
 .notification-setup {
   display: flex;
@@ -545,6 +545,10 @@ button:disabled {
   height: var(--bn-vv-height, 100dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* Keep focus and overflow from scrolling the workspace's viewport wrapper. */
+.bn-scroll-container:has(> .workspace) {
+  overflow: clip;
 }
 .desktop-navigation {
   width: 216px;
@@ -6815,6 +6819,7 @@ button:disabled {
 }
 .kanban-column-scroll {
   overflow: auto;
+  overscroll-behavior-y: contain;
   min-height: 0;
   flex: 1;
   padding: 2px;
